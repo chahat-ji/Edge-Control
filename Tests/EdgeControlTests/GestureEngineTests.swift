@@ -44,8 +44,59 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertEqual(GestureEngine.stepMultiplier(preciseSliding: true, fineControlEnabled: false, shiftHeld: false, optionHeld: false), 0.25)
     }
 
-    func testElevenCornerActionsPresent() {
-        XCTAssertEqual(CornerAction.allCases.count, 11)
+    func testFourteenCornerActionsPresent() {
+        XCTAssertEqual(CornerAction.allCases.count, 14)
+        XCTAssertTrue(CornerAction.allCases.contains(.customShortcut))
+        XCTAssertTrue(CornerAction.allCases.contains(.openApp))
+        XCTAssertTrue(CornerAction.allCases.contains(.openURL))
+    }
+
+    func testTopMiddleHUDOriginCentersHorizontally() {
+        let frame = NSRect(x: 0, y: 0, width: 1440, height: 875)
+        let sliderSize = NSSize(width: 268, height: 60)
+        let sliderOrigin = EdgeHUDController.topMiddleOrigin(for: sliderSize, in: frame, topPadding: 14)
+        XCTAssertEqual(sliderOrigin.x, 586, accuracy: 0.5)
+        XCTAssertEqual(sliderOrigin.y, 801, accuracy: 0.5)
+
+        let squareSize = NSSize(width: 124, height: 124)
+        let squareOrigin = EdgeHUDController.topMiddleOrigin(for: squareSize, in: frame, topPadding: 14)
+        XCTAssertEqual(squareOrigin.x, 658, accuracy: 0.5)
+        XCTAssertEqual(squareOrigin.y, 737, accuracy: 0.5)
+    }
+
+    func testNormalizeURLString() {
+        XCTAssertEqual(AppSettings.normalizeURLString("github.com")?.absoluteString, "https://github.com")
+        XCTAssertEqual(AppSettings.normalizeURLString("https://example.com/path")?.absoluteString, "https://example.com/path")
+        XCTAssertEqual(AppSettings.normalizeURLString("shortcuts://run-shortcut?name=Test")?.absoluteString, "shortcuts://run-shortcut?name=Test")
+        XCTAssertEqual(AppSettings.normalizeURLString("mailto:test@example.com")?.absoluteString, "mailto:test@example.com")
+        XCTAssertNil(AppSettings.normalizeURLString("   "))
+        XCTAssertNil(AppSettings.normalizeURLString(""))
+    }
+
+    func testCustomShortcutCodableRoundTrip() throws {
+        let original = CustomShortcut(keyCode: 21, modifiers: CGEventFlags.maskCommand.union(.maskShift).rawValue, displayString: "⇧⌘4")
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(CustomShortcut.self, from: data)
+        XCTAssertEqual(decoded, original)
+    }
+
+    func testShortcutFromThreeTokens() {
+        let tokens = [
+            ShortcutKeyToken.token(forID: "cmd"),
+            ShortcutKeyToken.token(forID: "shift"),
+            ShortcutKeyToken.token(forID: "4")
+        ]
+        let built = CustomShortcut.from(tokens: tokens)
+        XCTAssertEqual(built?.keyCode, 21)
+        XCTAssertEqual(built?.displayString, "⇧⌘4")
+        XCTAssertEqual(built?.toTokenIDs(), ["shift", "cmd", "4"])
+    }
+
+    func testFormatSeekOffset() {
+        XCTAssertEqual(GestureEngine.formatSeekOffset(12.5), "+12.5s")
+        XCTAssertEqual(GestureEngine.formatSeekOffset(-8.0), "-8.0s")
+        XCTAssertEqual(GestureEngine.formatSeekOffset(65.0), "+1m 05s")
+        XCTAssertEqual(GestureEngine.formatSeekOffset(-130.0), "-2m 10s")
     }
 
     func testUpdateVersionComparison() {

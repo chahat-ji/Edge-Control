@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
@@ -9,6 +11,7 @@ struct SettingsView: View {
     var onOpenCorners: () -> Void
     var onRefreshPermissions: () -> Void
     var onOpenLoginSettings: (Bool) -> Void
+    var onShowAccessibilityGuide: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 8) {
@@ -237,6 +240,10 @@ struct SettingsView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
+                                Button("Guide") {
+                                    onShowAccessibilityGuide()
+                                }
+                                .controlSize(.small)
                                 Button(live.accessibilityGranted ? "Open" : "Grant") {
                                     onRefreshPermissions()
                                 }
@@ -360,7 +367,7 @@ struct CornerPickerView: View {
     var onBack: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             HStack {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
@@ -375,44 +382,289 @@ struct CornerPickerView: View {
                 Spacer()
             }
 
-            Text("Double-tap any trackpad corner to trigger one of 11 custom actions.")
+            Text("Double-tap any trackpad corner to trigger built-in actions, custom keyboard shortcuts, apps, or URLs.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(TrackpadCorner.allCases) { corner in
-                    cornerCard(corner)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 10) {
+                    ForEach(TrackpadCorner.allCases) { corner in
+                        cornerCard(corner)
+                    }
                 }
+                .padding(.bottom, 8)
             }
-
-            Spacer()
         }
     }
 
     private func cornerCard(_ corner: TrackpadCorner) -> some View {
         let current = settings.action(for: corner)
         return VStack(alignment: .leading, spacing: 8) {
-            Text(corner.label.uppercased())
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(systemName: current.symbolName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(EdgeControlTheme.accent)
+                    .frame(width: 22)
 
-            Image(systemName: current.symbolName)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(EdgeControlTheme.accent)
+                Text(corner.label.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
 
-            Picker("", selection: Binding(
-                get: { settings.action(for: corner) },
-                set: { settings.setAction($0, for: corner) }
-            )) {
-                ForEach(CornerAction.allCases) { action in
-                    Text(action.label).tag(action)
+                Spacer()
+
+                Picker("", selection: Binding(
+                    get: { settings.action(for: corner) },
+                    set: { settings.setAction($0, for: corner) }
+                )) {
+                    ForEach(CornerAction.allCases) { action in
+                        Text(action.label).tag(action)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 132)
+            }
+
+            switch current {
+            case .customShortcut:
+                ShortcutRecorderRow(settings: settings, corner: corner)
+
+            case .openApp:
+                AppPickerRow(
+                    appPath: settings.customAppPath(for: corner),
+                    onPick: { chooseApp(for: corner) },
+                    onClear: { settings.setCustomAppPath(nil, for: corner) }
+                )
+
+            case .openURL:
+                HStack(spacing: 6) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    TextField(
+                        "https://example.com",
+                        text: Binding(
+                            get: { settings.customURL(for: corner) },
+                            set: { settings.setCustomURL($0, for: corner) }
+                        )
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11))
+                }
+
+            default:
+                EmptyView()
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(cornerRadius: 14)
+    }
+
+    private func chooseApp(for corner: TrackpadCorner) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Application"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        if panel.runModal() == .OK, let url = panel.url {
+            settings.setCustomAppPath(url.path, for: corner)
+        }
+    }
+}
+
+private final class SlotKeyListener: ObservableObject {
+    @Published var listeningSlot: Int?
+    private var keyMonitor: Any?
+    private var flagsMonitor: Any?
+
+    func start(slot: Int, onToken: @escaping (String) -> Void) {
+        stop()
+        listeningSlot = slot
+
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53 && event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+                self?.stop()
+                return nil
+            }
+            if let match = ShortcutKeyToken.mainKeys.first(where: { $0.keyCode == event.keyCode }) {
+                onToken(match.id)
+                self?.stop()
+                return nil
+            }
+            return nil
+        }
+
+        flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            let flags = event.modifierFlags
+            let id: String?
+            if event.keyCode == 55 || event.keyCode == 54 {
+                id = flags.contains(.command) ? "cmd" : nil
+            } else if event.keyCode == 56 || event.keyCode == 60 {
+                id = flags.contains(.shift) ? "shift" : nil
+            } else if event.keyCode == 58 || event.keyCode == 61 {
+                id = flags.contains(.option) ? "opt" : nil
+            } else if event.keyCode == 59 || event.keyCode == 62 {
+                id = flags.contains(.control) ? "ctrl" : nil
+            } else {
+                id = nil
+            }
+            if let id {
+                onToken(id)
+                self?.stop()
+            }
+            return event
+        }
+    }
+
+    func stop() {
+        listeningSlot = nil
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
+        if let flagsMonitor {
+            NSEvent.removeMonitor(flagsMonitor)
+            self.flagsMonitor = nil
+        }
+    }
+
+    deinit {
+        stop()
+    }
+}
+
+private struct ShortcutRecorderRow: View {
+    @ObservedObject var settings: AppSettings
+    let corner: TrackpadCorner
+    @ObservedObject private var listener = SlotKeyListener()
+
+    private func updateSlot(_ index: Int, tokenID: String) {
+        var ids = settings.shortcutSlotIDs(for: corner)
+        ids[index] = tokenID
+        settings.setShortcutSlotIDs(ids, for: corner)
+    }
+
+    var body: some View {
+        let ids = settings.shortcutSlotIDs(for: corner)
+        let saved = settings.customShortcut(for: corner)
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { idx in
+                    VStack(spacing: 3) {
+                        Picker("", selection: Binding(
+                            get: { ids[idx] },
+                            set: { updateSlot(idx, tokenID: $0) }
+                        )) {
+                            Text("None").tag(ShortcutKeyToken.none.id)
+                            Divider()
+                            ForEach(ShortcutKeyToken.modifiers) { tok in
+                                Text(tok.label).tag(tok.id)
+                            }
+                            Divider()
+                            ForEach(ShortcutKeyToken.mainKeys) { tok in
+                                Text(tok.label).tag(tok.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity)
+
+                        Button {
+                            if listener.listeningSlot == idx {
+                                listener.stop()
+                            } else {
+                                listener.start(slot: idx) { tokenID in
+                                    updateSlot(idx, tokenID: tokenID)
+                                }
+                            }
+                        } label: {
+                            Text(listener.listeningSlot == idx ? "Press key…" : "Detect")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(listener.listeningSlot == idx ? Color.red : .secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 2)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(listener.listeningSlot == idx ? Color.red.opacity(0.14) : Color.primary.opacity(0.06))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
-            .labelsHidden()
+
+            HStack(spacing: 6) {
+                Text(saved != nil ? "Shortcut: \(saved!.displayString)" : "Pick up to 3 keys (modifiers + 1 key)")
+                    .font(.system(size: 10.5, weight: saved != nil ? .semibold : .regular, design: .rounded))
+                    .foregroundStyle(saved != nil ? EdgeControlTheme.accent : .secondary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                if ids.contains(where: { $0 != ShortcutKeyToken.none.id }) {
+                    Button {
+                        listener.stop()
+                        settings.setShortcutSlotIDs(
+                            [ShortcutKeyToken.none.id, ShortcutKeyToken.none.id, ShortcutKeyToken.none.id],
+                            for: corner
+                        )
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear shortcut")
+                }
+            }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-        .glassCard(cornerRadius: 16)
+        .onDisappear {
+            listener.stop()
+        }
+    }
+}
+
+private struct AppPickerRow: View {
+    let appPath: String?
+    var onPick: () -> Void
+    var onClear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let path = appPath {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+                    .resizable()
+                    .frame(width: 20, height: 20)
+                Text(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1)
+            } else {
+                Image(systemName: "app.dashed")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                Text("No app selected")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button("Choose…", action: onPick)
+                .controlSize(.small)
+
+            if appPath != nil {
+                Button(action: onClear) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear app")
+            }
+        }
     }
 }

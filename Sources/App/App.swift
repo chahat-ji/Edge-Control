@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var controlWindow: NSWindow?
+    private var accessibilityGuideWindow: NSWindow?
     private var settingsCancellable: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -41,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // Check Accessibility silently on launch (no abrupt system popup).
         // Users see a friendly in-app explainer with an "Open System Settings" button.
+        setupMainMenu()
         checkAccessibility(prompt: false)
         refreshLevels()
         setupStatusItem()
@@ -66,6 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             showControlWindow()
         }
 
+        // Auto-show the animated Accessibility Guide once after each update when Accessibility is off.
+        let buildID = AppSettings.currentBuildID
+        if !AXIsProcessTrusted() && settings.lastSeenAccessibilityGuideBuild != buildID {
+            settings.lastSeenAccessibilityGuideBuild = buildID
+            showAccessibilityGuide()
+        }
+
         if settings.autoCheckUpdates {
             Task { await updater.checkForUpdates(silent: true) }
         }
@@ -83,6 +92,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
         }
+    }
+
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+        NSApp.mainMenu = mainMenu
     }
 
     // MARK: - Reliable AppKit Menu Bar Icon + Popover
@@ -245,9 +270,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             isWindow: isWindow,
             onRefreshPermissions: { [weak self] in self?.openAccessibilitySettings() },
             onRefreshLevels: { [weak self] in self?.refreshLevels() },
-            onOpenLoginSettings: { [weak self] in self?.setOpenAtLogin($0) }
+            onOpenLoginSettings: { [weak self] in self?.setOpenAtLogin($0) },
+            onShowAccessibilityGuide: { [weak self] in self?.showAccessibilityGuide() }
         )
         .preferredColorScheme(settings.appearanceMode.colorScheme)
+    }
+
+    func showAccessibilityGuide() {
+        popover?.performClose(nil)
+        if let win = accessibilityGuideWindow {
+            win.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 470),
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "Device Control Access Guide"
+        win.titleVisibility = .hidden
+        win.titlebarAppearsTransparent = true
+        win.isMovableByWindowBackground = true
+        win.isReleasedWhenClosed = false
+        win.level = .floating
+        win.backgroundColor = NSColor(red: 0.09, green: 0.10, blue: 0.13, alpha: 1.0)
+
+        let view = AccessibilityGuideView(
+            onOpenSettings: { [weak self] in
+                self?.openAccessibilitySettings()
+            },
+            onClose: { [weak self] in
+                self?.checkAccessibility(prompt: false)
+                self?.accessibilityGuideWindow?.orderOut(nil)
+            }
+        )
+        let hosting = NSHostingController(rootView: view)
+        if #available(macOS 13.0, *) {
+            hosting.sizingOptions = .preferredContentSize
+        }
+        win.contentViewController = hosting
+        win.layoutIfNeeded()
+        win.center()
+        accessibilityGuideWindow = win
+        win.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     // MARK: - Permissions & Hardware

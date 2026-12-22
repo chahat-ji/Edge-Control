@@ -7,7 +7,25 @@ import Foundation
 import IOKit
 import IOKit.hidsystem
 
-/// Unified hardware control, media keys, haptics, and 11 corner shortcut actions.
+public struct NowPlayingSnapshot {
+    public var title: String
+    public var artist: String
+    public var duration: Double
+    public var elapsed: Double
+    public var isPlaying: Bool
+    public var artwork: NSImage?
+
+    public init(title: String = "", artist: String = "", duration: Double = 0, elapsed: Double = 0, isPlaying: Bool = false, artwork: NSImage? = nil) {
+        self.title = title
+        self.artist = artist
+        self.duration = duration
+        self.elapsed = elapsed
+        self.isPlaying = isPlaying
+        self.artwork = artwork
+    }
+}
+
+/// Unified hardware control, media keys, haptics, and corner shortcut actions.
 public final class SystemController {
     public static let shared = SystemController()
 
@@ -17,6 +35,7 @@ public final class SystemController {
     private typealias CoreDockSendNotificationFn = @convention(c) (CFString, UnsafeMutableRawPointer?) -> Int32
     private typealias MRMediaRemoteSendCommandFn = @convention(c) (UInt32, CFDictionary?) -> Bool
     private typealias MRMediaRemoteGetNowPlayingInfoFn = @convention(c) (DispatchQueue, @escaping (CFDictionary?) -> Void) -> Void
+    private typealias MRMediaRemoteGetNowPlayingIsPlayingFn = @convention(c) (DispatchQueue, @escaping (Bool) -> Void) -> Void
     private typealias MRMediaRemoteSetElapsedTimeFn = @convention(c) (Double) -> Void
 
     // MediaRemote command IDs (MRCommand)
@@ -32,6 +51,7 @@ public final class SystemController {
     private var coreDockSendNotification: CoreDockSendNotificationFn?
     private var mrSendCommand: MRMediaRemoteSendCommandFn?
     private var mrGetNowPlayingInfo: MRMediaRemoteGetNowPlayingInfoFn?
+    private var mrGetIsPlaying: MRMediaRemoteGetNowPlayingIsPlayingFn?
     private var mrSetElapsedTime: MRMediaRemoteSetElapsedTimeFn?
     private var kbClient: NSObject?
     private var cachedBrightness: Double = 0.6
@@ -44,6 +64,14 @@ public final class SystemController {
     private let seekLock = NSLock()
     private var seekProcess: Process?
     private var seekStdin: FileHandle?
+    private var seekStdoutBuffer = Data()
+    private var pendingToggleCompletion: ((NowPlayingSnapshot) -> Void)?
+    private var _latestNowPlaying = NowPlayingSnapshot()
+    public var latestNowPlaying: NowPlayingSnapshot {
+        seekLock.lock()
+        defer { seekLock.unlock() }
+        return _latestNowPlaying
+    }
     private lazy var tickSoundData: Data = Self.generateTickWAV()
 
     private init() {
@@ -109,6 +137,9 @@ public final class SystemController {
             if let sym = dlsym(mrHandle, "MRMediaRemoteGetNowPlayingInfo") {
                 mrGetNowPlayingInfo = unsafeBitCast(sym, to: MRMediaRemoteGetNowPlayingInfoFn.self)
             }
+            if let sym = dlsym(mrHandle, "MRMediaRemoteGetNowPlayingApplicationIsPlaying") {
+                mrGetIsPlaying = unsafeBitCast(sym, to: MRMediaRemoteGetNowPlayingIsPlayingFn.self)
+            }
             if let sym = dlsym(mrHandle, "MRMediaRemoteSetElapsedTime") {
                 mrSetElapsedTime = unsafeBitCast(sym, to: MRMediaRemoteSetElapsedTimeFn.self)
             }
@@ -161,13 +192,34 @@ public final class SystemController {
         return false
     }
 
+    public func defaultOutputDeviceName() -> String {
+        let device = defaultOutputDevice()
+        guard device != kAudioObjectUnknown else { return "Volume" }
+        var name: CFString = "" as CFString
+        var size = UInt32(MemoryLayout<CFString>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioObjectPropertyName,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let status = withUnsafeMutablePointer(to: &name) { ptr in
+            AudioObjectGetPropertyData(device, &address, 0, nil, &size, ptr)
+        }
+        if status == noErr {
+            let s = (name as String).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !s.isEmpty { return s }
+        }
+        return "Volume"
+    }
+
     @discardableResult
-    public func adjustVolume(by delta: Double, postMediaKey: Bool) -> Double {
+    public func adjustVolume(by delta: Double, postMediaKey: Bool, quarterStep: Bool = false) -> Double {
         let next = max(0, min(1, readVolume() + delta))
-        setVolume(next)
         if postMediaKey {
             let key: Int32 = delta >= 0 ? NX_KEYTYPE_SOUND_UP : NX_KEYTYPE_SOUND_DOWN
-            postSystemKey(key)
+            postSystemKey(key, quarterStep: quarterStep)
+        } else {
+            setVolume(next)
         }
         return next
     }
@@ -201,7 +253,11 @@ public final class SystemController {
         AudioObjectSetPropertyData(device, &address, 0, nil, size, &val)
     }
 
-    public func toggleMute() {
+    public func toggleMute(postMediaKey: Bool = false) {
+        if postMediaKey {
+            postSystemKey(NX_KEYTYPE_MUTE)
+            return
+        }
         setMuted(!readMuted())
     }
 
@@ -216,22 +272,25 @@ public final class SystemController {
     }
 
     @discardableResult
-    public func adjustBrightness(by delta: Double, postMediaKey: Bool) -> Double {
+    public func adjustBrightness(by delta: Double, postMediaKey: Bool, quarterStep: Bool = false) -> Double {
         let base = dsSetBrightness != nil ? brightnessTarget : readBrightness()
         let next = max(0, min(1, base + delta))
+        if postMediaKey {
+            let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
+            postSystemKey(key, quarterStep: quarterStep)
+            cachedBrightness = next
+            brightnessTarget = next
+            return next
+        }
         if dsSetBrightness != nil {
             let start = cachedBrightness
             brightnessTarget = next
             smoothRampBrightness(from: start, to: next)
         } else {
             let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
-            postSystemKey(key)
+            postSystemKey(key, quarterStep: quarterStep)
             cachedBrightness = next
             brightnessTarget = next
-        }
-        if postMediaKey && dsSetBrightness != nil {
-            let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
-            postSystemKey(key)
         }
         return next
     }
@@ -277,10 +336,10 @@ public final class SystemController {
     }
 
     @discardableResult
-    public func adjustKeyLight(by delta: Double, postMediaKey: Bool) -> Double {
+    public func adjustKeyLight(by delta: Double, postMediaKey: Bool, quarterStep: Bool = false) -> Double {
         if postMediaKey {
             let key: Int32 = delta >= 0 ? NX_KEYTYPE_ILLUMINATION_UP : NX_KEYTYPE_ILLUMINATION_DOWN
-            postSystemKey(key)
+            postSystemKey(key, quarterStep: quarterStep)
             cachedKeyLight = max(0, min(1, (readKeyLight() ?? cachedKeyLight) + delta))
             return cachedKeyLight
         }
@@ -297,7 +356,7 @@ public final class SystemController {
             }
         }
         let key: Int32 = delta >= 0 ? NX_KEYTYPE_ILLUMINATION_UP : NX_KEYTYPE_ILLUMINATION_DOWN
-        postSystemKey(key)
+        postSystemKey(key, quarterStep: quarterStep)
         cachedKeyLight = next
         return next
     }
@@ -315,6 +374,57 @@ public final class SystemController {
             return
         }
         postSystemKey(NX_KEYTYPE_PLAY)
+    }
+
+    /// Queries the current Now Playing state via MediaRemote (with playback-rate fallback).
+    public func fetchIsPlaying(completion: @escaping (Bool?) -> Void) {
+        let q = DispatchQueue.global(qos: .userInteractive)
+        if let mrGetIsPlaying {
+            mrGetIsPlaying(q) { playing in
+                completion(playing)
+            }
+            return
+        }
+        if let mrGetNowPlayingInfo {
+            mrGetNowPlayingInfo(q) { info in
+                guard let dict = info as? [String: Any],
+                      let rate = dict["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber else {
+                    completion(nil)
+                    return
+                }
+                completion(rate.doubleValue > 0.001)
+            }
+            return
+        }
+        completion(nil)
+    }
+
+    /// Reads current playing state via Apple-signed `seek_helper.swift` (MediaRemote),
+    /// toggles play/pause, and reports the updated NowPlayingSnapshot (`isPlaying` + artwork).
+    public func togglePlayPause(fallbackIsPlaying: Bool, completion: @escaping (NowPlayingSnapshot) -> Void) {
+        seekLock.lock()
+        pendingToggleCompletion = completion
+        seekLock.unlock()
+
+        sendSeekHelperLine("TOGGLE\n")
+
+        // Fallback if helper doesn't reply quickly (e.g., no active media session)
+        DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.38) { [weak self] in
+            guard let self else { return }
+            self.seekLock.lock()
+            let cb = self.pendingToggleCompletion
+            self.pendingToggleCompletion = nil
+            var snap = self._latestNowPlaying
+            self.seekLock.unlock()
+            guard let cb else { return }
+            self.playPause()
+            snap.isPlaying = !fallbackIsPlaying
+            cb(snap)
+        }
+    }
+
+    public func refreshNowPlaying() {
+        sendSeekHelperLine("NOWPLAYING\n")
     }
 
     public func skipTrack(forward: Bool) {
@@ -407,10 +517,83 @@ public final class SystemController {
         seekStdin = inPipe.fileHandleForWriting
         seekLock.unlock()
 
-        // Drain stdout asynchronously so the pipe buffer never fills and blocks the helper.
-        outPipe.fileHandleForReading.readabilityHandler = { handle in
-            _ = handle.availableData
+        // Parse newline-delimited helper responses (NP / TOGGLED / OK)
+        outPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty, let self else { return }
+            self.handleSeekHelperOutput(chunk)
         }
+    }
+
+    private func handleSeekHelperOutput(_ chunk: Data) {
+        seekLock.lock()
+        seekStdoutBuffer.append(chunk)
+        var lines: [String] = []
+        while let nlIndex = seekStdoutBuffer.firstIndex(of: 0x0A) {
+            let lineData = seekStdoutBuffer.prefix(upTo: nlIndex)
+            seekStdoutBuffer.removeSubrange(seekStdoutBuffer.startIndex...nlIndex)
+            if let s = String(data: lineData, encoding: .utf8) {
+                lines.append(s.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+        seekLock.unlock()
+
+        for line in lines {
+            if line.hasPrefix("NP ") {
+                let jsonStr = String(line.dropFirst(3))
+                if let snap = parseNowPlayingJSON(jsonStr) {
+                    seekLock.lock()
+                    _latestNowPlaying = snap
+                    seekLock.unlock()
+                }
+            } else if line.hasPrefix("TOGGLED ") {
+                let jsonStr = String(line.dropFirst(8))
+                let parsed = parseNowPlayingJSON(jsonStr)
+                seekLock.lock()
+                if let parsed {
+                    _latestNowPlaying = parsed
+                }
+                let snap = _latestNowPlaying
+                let cb = pendingToggleCompletion
+                pendingToggleCompletion = nil
+                seekLock.unlock()
+                cb?(snap)
+            } else if line.hasPrefix("OK ") {
+                let parts = line.split(separator: " ")
+                if parts.count >= 3, let elapsed = Double(parts[1]), let duration = Double(parts[2]) {
+                    seekLock.lock()
+                    _latestNowPlaying.elapsed = elapsed
+                    _latestNowPlaying.duration = duration
+                    seekLock.unlock()
+                }
+            }
+        }
+    }
+
+    private func parseNowPlayingJSON(_ jsonStr: String) -> NowPlayingSnapshot? {
+        guard let data = jsonStr.data(using: .utf8),
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let title = (dict["title"] as? String) ?? ""
+        let artist = (dict["artist"] as? String) ?? ""
+        let duration = (dict["duration"] as? NSNumber)?.doubleValue ?? 0
+        let elapsed = (dict["elapsed"] as? NSNumber)?.doubleValue ?? 0
+        let playing = (dict["playing"] as? Bool) ?? false
+        var artwork: NSImage?
+        if let b64 = dict["artworkBase64"] as? String,
+           !b64.isEmpty,
+           let imgData = Data(base64Encoded: b64) {
+            artwork = NSImage(data: imgData)
+        }
+        return NowPlayingSnapshot(
+            title: title,
+            artist: artist,
+            duration: duration,
+            elapsed: elapsed,
+            isPlaying: playing,
+            artwork: artwork
+        )
     }
 
     // MARK: - Haptics & iOS-Style Rolling Tick Sound
@@ -511,26 +694,36 @@ public final class SystemController {
         return wav
     }
 
-    // MARK: - 11 Corner Actions
+    // MARK: - Corner Actions (14 built-in + custom)
 
-    public func executeCornerAction(_ action: CornerAction) {
+    @discardableResult
+    public func executeCornerAction(
+        _ action: CornerAction,
+        corner: TrackpadCorner? = nil,
+        settings: AppSettings = .shared,
+        postMediaKey: Bool = false
+    ) -> Bool {
         switch action {
         case .doNothing:
-            break
+            return false
         case .mute:
-            toggleMute()
+            toggleMute(postMediaKey: postMediaKey)
+            return true
         case .missionControl:
             if !sendCoreDockNotification("com.apple.expose.awake") {
                 launchTool("/usr/bin/open", ["-a", "Mission Control"])
             }
+            return true
         case .appExpose:
             if !sendCoreDockNotification("com.apple.expose.front.awake") {
                 postKeyCombo(keyCode: 125, flags: [.maskControl]) // Ctrl + Down Arrow
             }
+            return true
         case .showDesktop:
             if !sendCoreDockNotification("com.apple.showdesktop.awake") {
                 postKeyCombo(keyCode: 103, flags: []) // F11
             }
+            return true
         case .launchpad:
             let launchpadPath = "/System/Applications/Launchpad.app"
             let appsPath = "/System/Applications/Apps.app"
@@ -541,8 +734,10 @@ public final class SystemController {
             } else {
                 _ = sendCoreDockNotification("com.apple.launchpad.toggle")
             }
+            return true
         case .lockScreen:
             lockScreen()
+            return true
         case .screenSaver:
             let saverPath = "/System/Library/CoreServices/ScreenSaverEngine.app"
             if FileManager.default.fileExists(atPath: saverPath) {
@@ -550,13 +745,64 @@ public final class SystemController {
             } else {
                 launchTool("/usr/bin/open", ["-a", "ScreenSaverEngine"])
             }
+            return true
         case .toggleDarkMode:
             launchTool("/usr/bin/osascript", ["-e", "tell app \"System Events\" to tell appearance preferences to set dark mode to not dark mode"])
+            return true
         case .screenshotSelection:
-            launchTool("/usr/sbin/screencapture", ["-ic"])
+            triggerNativeScreenshot()
+            return true
         case .playPause:
             playPause()
+            return true
+        case .customShortcut:
+            guard let corner, let shortcut = settings.customShortcut(for: corner) else { return false }
+            return performShortcut(shortcut)
+        case .openApp:
+            guard let corner, let path = settings.customAppPath(for: corner) else { return false }
+            return openApplication(at: path)
+        case .openURL:
+            guard let corner, let url = AppSettings.normalizeURLString(settings.customURL(for: corner)) else { return false }
+            return openURL(url)
         }
+    }
+
+    private func triggerNativeScreenshot() {
+        if AXIsProcessTrusted() {
+            // Native macOS interactive selection -> clipboard (Ctrl+Cmd+Shift+4).
+            // Handled by WindowServer / screencaptureui so TCC never blames Edge Control.
+            postKeyCombo(keyCode: 21, flags: [.maskCommand, .maskShift, .maskControl])
+            return
+        }
+        // Fallback that needs no Accessibility and runs as Apple's own Screenshot.app process.
+        let screenshotApp = "/System/Applications/Utilities/Screenshot.app"
+        if FileManager.default.fileExists(atPath: screenshotApp) {
+            launchTool("/usr/bin/open", [screenshotApp])
+        } else {
+            launchTool("/usr/bin/open", ["-a", "Screenshot"])
+        }
+    }
+
+    @discardableResult
+    public func performShortcut(_ shortcut: CustomShortcut) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        postKeyCombo(keyCode: CGKeyCode(shortcut.keyCode), flags: CGEventFlags(rawValue: shortcut.modifiers))
+        return true
+    }
+
+    @discardableResult
+    public func openApplication(at path: String) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: path) else { return false }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: config, completionHandler: nil)
+        return true
+    }
+
+    @discardableResult
+    public func openURL(_ url: URL) -> Bool {
+        NSWorkspace.shared.open(url)
     }
 
     private func lockScreen() {
@@ -574,14 +820,17 @@ public final class SystemController {
 
     // MARK: - Event Posting Helpers (IOHIDPostEvent + CGEvent fallback)
 
-    private func postSystemKey(_ key: Int32) {
-        if postHIDSystemKey(key) {
+    private func postSystemKey(_ key: Int32, quarterStep: Bool = false) {
+        if postHIDSystemKey(key, quarterStep: quarterStep) {
             return
         }
         func send(down: Bool) {
             let state: Int32 = down ? 0xa00 : 0xb00
             let data1 = (key << 16) | state
-            let flags = NSEvent.ModifierFlags(rawValue: UInt(state))
+            var flags = NSEvent.ModifierFlags(rawValue: UInt(state))
+            if quarterStep {
+                flags.insert([.shift, .option])
+            }
             guard let ev = NSEvent.otherEvent(
                 with: .systemDefined,
                 location: .zero,
@@ -599,14 +848,15 @@ public final class SystemController {
         send(down: false)
     }
 
-    private func postHIDSystemKey(_ key: Int32) -> Bool {
+    private func postHIDSystemKey(_ key: Int32, quarterStep: Bool = false) -> Bool {
         guard hidConnect != 0 else { return false }
+        let modFlags: UInt32 = quarterStep ? UInt32(NX_SHIFTMASK | NX_ALTERNATEMASK) : 0
         func send(down: Bool) -> kern_return_t {
             var event = NXEventData()
             event.compound.subType = Int16(NX_SUBTYPE_AUX_CONTROL_BUTTONS)
             event.compound.misc.L.0 = (key << 16) | (down ? 0xa00 : 0xb00)
             let loc = IOGPoint(x: 0, y: 0)
-            return IOHIDPostEvent(hidConnect, UInt32(NX_SYSDEFINED), loc, &event, UInt32(kNXEventDataVersion), 0, 0)
+            return IOHIDPostEvent(hidConnect, UInt32(NX_SYSDEFINED), loc, &event, UInt32(kNXEventDataVersion), modFlags, 0)
         }
         return send(down: true) == KERN_SUCCESS && send(down: false) == KERN_SUCCESS
     }

@@ -35,6 +35,8 @@ public final class GestureEngine {
     private var didSkipThisTouch = false
     private var didLockCursor = false
     private var didHitLimitThisTouch = false
+    private var seekTotalSeconds: Double = 0
+    private var lastKnownPlaying = false
 
     // Double-tap tracking (corners + bottom media middle)
     private var lastCornerTap: (corner: TrackpadCorner, time: TimeInterval)?
@@ -251,6 +253,12 @@ public final class GestureEngine {
         engagedSlide = false
         didSkipThisTouch = false
         didHitLimitThisTouch = false
+        seekTotalSeconds = 0
+
+        let mediaEdge: TrackpadEdge = settings.swapTopBottom ? .top : .bottom
+        if edge == mediaEdge {
+            system.refreshNowPlaying()
+        }
     }
 
     private func continueTouch(_ t: TouchSample) {
@@ -349,20 +357,15 @@ public final class GestureEngine {
                     lastCornerTap = nil
                     let action = settings.action(for: corner)
                     if action != .doNothing {
-                        system.executeCornerAction(action)
+                        let useNative = shouldUseNativeOSD()
+                        let ok = system.executeCornerAction(
+                            action,
+                            corner: corner,
+                            settings: settings,
+                            postMediaKey: useNative
+                        )
                         fireFeedbackTick()
-                        if action == .mute {
-                            let muted = system.readMuted()
-                            let label = muted ? "Muted" : "Unmuted"
-                            let symbol = muted ? "speaker.slash.fill" : "speaker.wave.2.fill"
-                            DispatchQueue.main.async {
-                                self.live.isMuted = muted
-                                self.live.activeStatusText = label
-                            }
-                            hud.show(edge: .top, title: label, symbol: symbol, value: muted ? 0.0 : self.system.readVolume(), kind: .media)
-                        } else {
-                            notifyHUD(edge: nil, label: action.label, value: 1.0, symbol: action.symbolName)
-                        }
+                        handleCornerFeedback(action: action, corner: corner, succeeded: ok, useNative: useNative)
                     }
                 } else {
                     lastCornerTap = (corner, now)
@@ -376,17 +379,61 @@ public final class GestureEngine {
         endCurrentTouch()
     }
 
+    public static func formatSeekOffset(_ seconds: Double) -> String {
+        let sign = seconds >= 0 ? "+" : "-"
+        let absSec = abs(seconds)
+        if absSec >= 60 {
+            let mins = Int(absSec) / 60
+            let rem = Int(round(absSec)) % 60
+            return String(format: "%@%dm %02ds", sign, mins, rem)
+        }
+        return String(format: "%@%.1fs", sign, absSec)
+    }
+
+    public static func formatClock(_ seconds: Double) -> String {
+        let clamped = max(0, Int(round(seconds)))
+        return String(format: "%d:%02d", clamped / 60, clamped % 60)
+    }
+
     private func handleMediaSlide(dx: Float, totalDX: Float, precision: Float, edge: TrackpadEdge) {
         if settings.slideToSeek {
             guard abs(dx) > 0.0005 else { return }
             let rangeSeconds = max(20.0, min(1000.0, settings.seekSecondsPerSwipe))
             let deltaSeconds = Double(dx) * rangeSeconds * Double(precision)
+            seekTotalSeconds += deltaSeconds
             system.seekMedia(deltaSeconds: deltaSeconds)
 
             let now = ProcessInfo.processInfo.systemUptime
-            if now - lastTickTime >= 0.08 {
+            if now - lastTickTime >= 0.07 {
                 lastTickTime = now
-                notifyHUD(edge: edge, label: dx > 0 ? "Seek »" : "« Seek", value: 0.5)
+                fireFeedbackTick()
+                let snap = system.latestNowPlaying
+                let totalText = Self.formatSeekOffset(seekTotalSeconds)
+                let normalized: Double
+                let elapsedStr: String
+                let durationStr: String
+                if snap.duration > 0 {
+                    normalized = max(0.0, min(1.0, snap.elapsed / snap.duration))
+                    elapsedStr = Self.formatClock(snap.elapsed)
+                    durationStr = Self.formatClock(snap.duration)
+                } else {
+                    normalized = max(0.0, min(1.0, 0.5 + (seekTotalSeconds / rangeSeconds) * 0.5))
+                    elapsedStr = ""
+                    durationStr = ""
+                }
+                let cardTitle = snap.title.isEmpty ? "Seek" : snap.title
+                notifyHUD(
+                    edge: edge,
+                    label: cardTitle,
+                    value: normalized,
+                    symbol: seekTotalSeconds >= 0 ? "forward.fill" : "backward.fill",
+                    kind: .seek,
+                    actionText: totalText,
+                    artist: snap.artist,
+                    artwork: snap.artwork,
+                    elapsedText: elapsedStr,
+                    durationText: durationStr
+                )
             }
         } else if !didSkipThisTouch {
             if abs(totalDX) >= Self.mediaSwipeThreshold {
@@ -394,7 +441,20 @@ public final class GestureEngine {
                 let forward = totalDX > 0
                 system.skipTrack(forward: forward)
                 fireFeedbackTick()
-                notifyHUD(edge: edge, label: forward ? "Next Track" : "Previous Track", value: forward ? 1.0 : 0.0)
+                let snap = system.latestNowPlaying
+                notifyHUD(
+                    edge: edge,
+                    label: snap.title.isEmpty ? (forward ? "Next" : "Previous") : snap.title,
+                    value: forward ? 1.0 : 0.0,
+                    symbol: forward ? "forward.fill" : "backward.fill",
+                    kind: .media,
+                    actionText: forward ? "Next" : "Previous",
+                    artist: snap.artist,
+                    artwork: snap.artwork
+                )
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                    self?.system.refreshNowPlaying()
+                }
             }
         }
     }
@@ -403,26 +463,72 @@ public final class GestureEngine {
         if x < 0.34 {
             system.skipTrack(forward: false)
             fireFeedbackTick()
-            notifyHUD(edge: edge, label: "Previous Track", value: 0.0)
+            let snap = system.latestNowPlaying
+            notifyHUD(
+                edge: edge,
+                label: snap.title.isEmpty ? "Previous" : snap.title,
+                value: 0.0,
+                symbol: "backward.fill",
+                kind: .media,
+                actionText: "Previous",
+                artist: snap.artist,
+                artwork: snap.artwork
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.system.refreshNowPlaying()
+            }
         } else if x > 0.66 {
             system.skipTrack(forward: true)
             fireFeedbackTick()
-            notifyHUD(edge: edge, label: "Next Track", value: 1.0)
+            let snap = system.latestNowPlaying
+            notifyHUD(
+                edge: edge,
+                label: snap.title.isEmpty ? "Next" : snap.title,
+                value: 1.0,
+                symbol: "forward.fill",
+                kind: .media,
+                actionText: "Next",
+                artist: snap.artist,
+                artwork: snap.artwork
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.system.refreshNowPlaying()
+            }
         } else {
             if settings.mediaDoubleTapMiddle {
                 if now - lastMediaMiddleTapTime <= Self.doubleTapInterval {
                     lastMediaMiddleTapTime = 0
-                    system.playPause()
                     fireFeedbackTick()
-                    notifyHUD(edge: edge, label: "Play / Pause", value: 0.5)
+                    triggerPlayPauseHUD(edge: edge, performToggle: true)
                 } else {
                     lastMediaMiddleTapTime = now
                 }
             } else {
-                system.playPause()
                 fireFeedbackTick()
-                notifyHUD(edge: edge, label: "Play / Pause", value: 0.5)
+                triggerPlayPauseHUD(edge: edge, performToggle: true)
             }
+        }
+    }
+
+    private func triggerPlayPauseHUD(edge: TrackpadEdge?, performToggle: Bool) {
+        let showSnap: (NowPlayingSnapshot) -> Void = { [weak self] snap in
+            guard let self else { return }
+            self.lastKnownPlaying = snap.isPlaying
+            let label = snap.title.isEmpty ? (snap.isPlaying ? "Playing" : "Paused") : snap.title
+            self.notifyHUD(
+                edge: edge,
+                label: label,
+                value: snap.isPlaying ? 1.0 : 0.0,
+                symbol: snap.isPlaying ? "play.fill" : "pause.fill",
+                kind: .media,
+                actionText: snap.isPlaying ? "Playing" : "Paused",
+                artist: snap.artist,
+                artwork: snap.artwork
+            )
+        }
+
+        system.togglePlayPause(fallbackIsPlaying: lastKnownPlaying) { snap in
+            showSnap(snap)
         }
     }
 
@@ -439,6 +545,7 @@ public final class GestureEngine {
         engagedSlide = false
         didSkipThisTouch = false
         didHitLimitThisTouch = false
+        seekTotalSeconds = 0
         deltaAccumulator = 0
 
         DispatchQueue.main.async {
@@ -475,13 +582,96 @@ public final class GestureEngine {
         }
     }
 
+    private func shouldUseNativeOSD() -> Bool {
+        let trusted = AXIsProcessTrusted()
+        if trusted != live.accessibilityGranted {
+            DispatchQueue.main.async {
+                self.live.accessibilityGranted = trusted
+            }
+        }
+        return settings.hudStyle == .native && trusted
+    }
+
+    private func handleCornerFeedback(action: CornerAction, corner: TrackpadCorner, succeeded: Bool, useNative: Bool) {
+        switch action {
+        case .mute:
+            if useNative {
+                DispatchQueue.main.async {
+                    self.live.activeStatusText = "Mute toggled"
+                }
+                return
+            }
+            let muted = system.readMuted()
+            let label = muted ? "Muted" : "Unmuted"
+            let symbol = muted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+            let vol = system.readVolume()
+            DispatchQueue.main.async {
+                self.live.isMuted = muted
+                self.live.activeStatusText = label
+            }
+            hud.show(
+                edge: .top,
+                title: label,
+                symbol: symbol,
+                value: muted ? 0.0 : vol,
+                kind: .mute,
+                actionText: muted ? "0%" : "\(Int(round(vol * 100)))%"
+            )
+
+        case .screenshotSelection:
+            // Keep screen unobstructed so the macOS Screenshot UI is completely clear.
+            DispatchQueue.main.async {
+                self.live.activeStatusText = "Screenshot"
+            }
+
+        case .customShortcut:
+            let display = settings.customShortcut(for: corner)?.displayString ?? "No Shortcut"
+            let status: String
+            if succeeded {
+                status = "Shortcut"
+            } else if !AXIsProcessTrusted() {
+                status = "Needs Accessibility"
+            } else {
+                status = "Not Set"
+            }
+            notifyHUD(edge: nil, label: display, value: 1.0, symbol: "command", kind: .media, actionText: status)
+
+        case .openApp:
+            let name: String
+            if let path = settings.customAppPath(for: corner) {
+                name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+            } else {
+                name = "No App"
+            }
+            notifyHUD(edge: nil, label: name, value: 1.0, symbol: "app.badge", kind: .media, actionText: succeeded ? "Opened" : "Not Found")
+
+        case .openURL:
+            let subtitle = settings.cornerDisplaySubtitle(for: corner)
+            let label = subtitle == "Unset" ? "No URL" : subtitle
+            notifyHUD(edge: nil, label: label, value: 1.0, symbol: "link", kind: .media, actionText: succeeded ? "Opened URL" : "Invalid URL")
+
+        case .toggleDarkMode:
+            notifyHUD(edge: nil, label: "Appearance", value: 1.0, symbol: "circle.lefthalf.filled", kind: .media, actionText: "Toggled")
+
+        case .lockScreen:
+            notifyHUD(edge: nil, label: "Screen", value: 1.0, symbol: "lock.fill", kind: .media, actionText: "Locked")
+
+        case .playPause:
+            triggerPlayPauseHUD(edge: nil, performToggle: false)
+
+        default:
+            notifyHUD(edge: nil, label: action.label, value: 1.0, symbol: action.symbolName, kind: .media, actionText: "Done")
+        }
+    }
+
     private func adjustControl(isVolume: Bool, up: Bool, precision: Float, edge: TrackpadEdge) {
-        let wantsNative = settings.hudStyle == .native && live.accessibilityGranted
+        let wantsNative = shouldUseNativeOSD()
+        let quarterStep = precision < 0.99
         let delta = (up ? 1.0 : -1.0) * (1.0 / 16.0) * Double(precision)
 
         if isVolume {
             let prev = system.readVolume()
-            let newLevel = system.adjustVolume(by: delta, postMediaKey: wantsNative)
+            let newLevel = system.adjustVolume(by: delta, postMediaKey: wantsNative, quarterStep: quarterStep)
             let hitLimit = abs(newLevel - prev) < 0.001 && (newLevel <= 0.001 || newLevel >= 0.999)
             if hitLimit {
                 if !didHitLimitThisTouch {
@@ -500,11 +690,18 @@ public final class GestureEngine {
                 self.live.activeStatusText = "Volume \(pct)%"
             }
             if !wantsNative {
-                hud.show(edge: edge, title: "Volume", symbol: newLevel <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill", value: newLevel, kind: .volume)
+                let deviceName = system.defaultOutputDeviceName()
+                hud.show(
+                    edge: edge,
+                    title: deviceName,
+                    symbol: newLevel <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    value: newLevel,
+                    kind: .volume
+                )
             }
         } else {
             let prev = system.readBrightness()
-            let newLevel = system.adjustBrightness(by: delta, postMediaKey: wantsNative)
+            let newLevel = system.adjustBrightness(by: delta, postMediaKey: wantsNative, quarterStep: quarterStep)
             let hitLimit = abs(newLevel - prev) < 0.001 && (newLevel <= 0.001 || newLevel >= 0.999)
             if hitLimit {
                 if !didHitLimitThisTouch {
@@ -522,16 +719,17 @@ public final class GestureEngine {
                 self.live.activeStatusText = "Brightness \(pct)%"
             }
             if !wantsNative {
-                hud.show(edge: edge, title: "Brightness", symbol: "sun.max.fill", value: newLevel, kind: .brightness)
+                hud.show(edge: edge, title: "Display", symbol: "sun.max.fill", value: newLevel, kind: .brightness)
             }
         }
     }
 
     private func adjustKeyLight(up: Bool, precision: Float, edge: TrackpadEdge) {
-        let wantsNative = settings.hudStyle == .native && live.accessibilityGranted
+        let wantsNative = shouldUseNativeOSD()
+        let quarterStep = precision < 0.99
         let delta = (up ? 1.0 : -1.0) * (1.0 / 16.0) * Double(precision)
         let prev = system.readKeyLight() ?? live.keyLightLevel
-        let newLevel = system.adjustKeyLight(by: delta, postMediaKey: wantsNative)
+        let newLevel = system.adjustKeyLight(by: delta, postMediaKey: wantsNative, quarterStep: quarterStep)
         let hitLimit = abs(newLevel - prev) < 0.001 && (newLevel <= 0.001 || newLevel >= 0.999)
         if hitLimit {
             if !didHitLimitThisTouch {
@@ -550,16 +748,38 @@ public final class GestureEngine {
             self.live.activeStatusText = "Key light \(pct)%"
         }
         if !wantsNative {
-            hud.show(edge: edge, title: "Key light", symbol: "light.max", value: newLevel, kind: .keyLight)
+            hud.show(edge: edge, title: "Keyboard Backlight", symbol: "light.max", value: newLevel, kind: .keyLight)
         }
     }
 
-    private func notifyHUD(edge: TrackpadEdge?, label: String, value: Double, symbol: String? = nil) {
+    private func notifyHUD(
+        edge: TrackpadEdge?,
+        label: String,
+        value: Double,
+        symbol: String? = nil,
+        kind: HUDKind = .media,
+        actionText: String = "",
+        artist: String = "",
+        artwork: NSImage? = nil,
+        elapsedText: String = "",
+        durationText: String = ""
+    ) {
         DispatchQueue.main.async {
             self.live.activeEdge = edge
             self.live.activeStatusText = label
         }
-        guard settings.hudStyle == .liquidGlass else { return }
-        hud.show(edge: edge ?? .bottom, title: label, symbol: symbol ?? (edge == .bottom ? "music.note" : "sparkles"), value: value, kind: .media)
+        guard settings.hudStyle == .liquidGlass || kind == .media || kind == .seek else { return }
+        hud.show(
+            edge: edge ?? .top,
+            title: label,
+            symbol: symbol ?? "sparkles",
+            value: value,
+            kind: kind,
+            actionText: actionText,
+            artist: artist,
+            artwork: artwork,
+            elapsedText: elapsedText,
+            durationText: durationText
+        )
     }
 }

@@ -10,6 +10,7 @@ struct MenuBarPanelView: View {
     var onRefreshPermissions: () -> Void
     var onRefreshLevels: () -> Void
     var onOpenLoginSettings: (Bool) -> Void
+    var onShowAccessibilityGuide: () -> Void = {}
 
     var body: some View {
         ZStack {
@@ -31,7 +32,8 @@ struct MenuBarPanelView: View {
                         onBack: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .main } },
                         onOpenCorners: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .corners } },
                         onRefreshPermissions: onRefreshPermissions,
-                        onOpenLoginSettings: onOpenLoginSettings
+                        onOpenLoginSettings: onOpenLoginSettings,
+                        onShowAccessibilityGuide: onShowAccessibilityGuide
                     )
                 case .corners:
                     CornerPickerView(

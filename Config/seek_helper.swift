@@ -15,6 +15,37 @@ typealias SendCmdFn = @convention(c) (UInt32, CFDictionary?) -> Bool
 let getInfo = unsafeBitCast(getInfoSym, to: GetInfoFn.self)
 let sendCmd = unsafeBitCast(sendCmdSym, to: SendCmdFn.self)
 
+func emitNowPlaying(_ info: [String: Any]?, overridePlaying: Bool? = nil, prefix: String = "NP") {
+    let title = (info?["kMRMediaRemoteNowPlayingInfoTitle"] as? String) ?? ""
+    let artist = (info?["kMRMediaRemoteNowPlayingInfoArtist"] as? String) ?? ""
+    let duration = (info?["kMRMediaRemoteNowPlayingInfoDuration"] as? NSNumber)?.doubleValue ?? 0
+    let elapsed = (info?["kMRMediaRemoteNowPlayingInfoElapsedTime"] as? NSNumber)?.doubleValue ?? 0
+    let rate = (info?["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0
+    let currentElapsed: Double
+    if let ts = info?["kMRMediaRemoteNowPlayingInfoTimestamp"] as? Date, rate > 0 {
+        currentElapsed = max(0, min(duration > 0 ? duration : 1e9, elapsed + Date().timeIntervalSince(ts) * rate))
+    } else {
+        currentElapsed = elapsed
+    }
+    let playing = overridePlaying ?? (rate > 0.001)
+
+    var payload: [String: Any] = [
+        "title": title,
+        "artist": artist,
+        "duration": duration,
+        "elapsed": currentElapsed,
+        "playing": playing
+    ]
+    if let artData = info?["kMRMediaRemoteNowPlayingInfoArtworkData"] as? Data, !artData.isEmpty, artData.count < 2_500_000 {
+        payload["artworkBase64"] = artData.base64EncodedString()
+    }
+    if let json = try? JSONSerialization.data(withJSONObject: payload),
+       let str = String(data: json, encoding: .utf8) {
+        print("\(prefix) \(str)")
+        fflush(stdout)
+    }
+}
+
 // Optional one-shot mode if passed a delta argument
 if CommandLine.arguments.count > 1, let oneShotDelta = Double(CommandLine.arguments[1]) {
     let sem = DispatchSemaphore(value: 0)
@@ -35,8 +66,7 @@ if CommandLine.arguments.count > 1, let oneShotDelta = Double(CommandLine.argume
     exit(0)
 }
 
-// Persistent daemon mode: reads "SEEK <delta>" / "END" lines from stdin.
-// Exits cleanly when stdin hits EOF (parent quit).
+// Persistent daemon mode: reads "SEEK <delta>", "END", "NOWPLAYING", "TOGGLE", "QUIT".
 let workQueue = DispatchQueue(label: "seek_helper.work")
 var cachedTarget: Double?
 var cachedDuration: Double = 0
@@ -92,6 +122,8 @@ func flushPending() {
             return
         }
 
+        emitNowPlaying(info)
+
         let elapsed = (info["kMRMediaRemoteNowPlayingInfoElapsedTime"] as? NSNumber)?.doubleValue ?? 0
         let rate = (info["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0
         let current: Double
@@ -117,6 +149,18 @@ while let line = readLine(strippingNewline: true) {
         cachedTarget = nil
         pendingDelta = 0
         stateLock.unlock()
+    } else if line == "NOWPLAYING" {
+        getInfo(workQueue) { raw in
+            emitNowPlaying(raw as? [String: Any], prefix: "NP")
+        }
+    } else if line == "TOGGLE" {
+        getInfo(workQueue) { raw in
+            let info = raw as? [String: Any]
+            let rate = (info?["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0
+            let wasPlaying = rate > 0.001
+            _ = sendCmd(2, nil)
+            emitNowPlaying(info, overridePlaying: !wasPlaying, prefix: "TOGGLED")
+        }
     } else if line.hasPrefix("SEEK ") {
         let numStr = line.dropFirst(5)
         if let delta = Double(numStr), delta != 0 {
