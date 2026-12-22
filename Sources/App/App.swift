@@ -1,29 +1,15 @@
 import AppKit
 import ApplicationServices
+import Combine
 import SwiftUI
 
 @main
-struct EdgeControlApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var settings = AppSettings.shared
-    @StateObject private var live = LiveState.shared
-
-    var body: some Scene {
-        MenuBarExtra(isInserted: $settings.showMenuBarIcon) {
-            MenuBarPanelView(
-                settings: settings,
-                live: live,
-                updater: appDelegate.updater,
-                onRefreshPermissions: { appDelegate.checkAccessibility(prompt: true) },
-                onRefreshLevels: { appDelegate.refreshLevels() },
-                onOpenLoginSettings: { appDelegate.setOpenAtLogin($0) }
-            )
-            .preferredColorScheme(settings.appearanceMode.colorScheme)
-        } label: {
-            Image(systemName: live.accessibilityGranted ? "rectangle.inset.filled" : "rectangle.badge.exclamationmark")
-                .accessibilityLabel("Edge Control")
-        }
-        .menuBarExtraStyle(.window)
+enum EdgeControlMain {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.run()
     }
 }
 
@@ -45,13 +31,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var bridge: MultitouchBridge?
     private var wakeObserver: NSObjectProtocol?
+    private var statusItem: NSStatusItem?
+    private var popover: NSPopover?
     private var controlWindow: NSWindow?
+    private var settingsCancellable: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        checkAccessibility(prompt: true)
+
+        // Check Accessibility silently on launch (no abrupt system popup).
+        // Users see a friendly in-app explainer with an "Open System Settings" button.
+        checkAccessibility(prompt: false)
         refreshLevels()
+        setupStatusItem()
         startTrackpadTracking()
+
+        settingsCancellable = settings.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.syncStatusItemVisibility()
+            }
 
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
@@ -62,57 +61,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.refreshLevels()
         }
 
-        if settings.autoCheckUpdates && !settings.updateRepoSlug.trimmingCharacters(in: .whitespaces).isEmpty {
-            Task { await updater.checkForUpdates(repoSlug: settings.updateRepoSlug, silent: true) }
+        // Open Control Window automatically on first launch so user sees it immediately
+        if !settings.didSeePermissionIntro || !settings.showMenuBarIcon {
+            showControlWindow()
+        }
+
+        if settings.autoCheckUpdates {
+            Task { await updater.checkForUpdates(silent: true) }
         }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showControlWindow()
         return true
-    }
-
-    func showControlWindow() {
-        if let window = controlWindow {
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-            return
-        }
-
-        let content = MenuBarPanelView(
-            settings: settings,
-            live: live,
-            updater: updater,
-            onRefreshPermissions: { [weak self] in self?.checkAccessibility(prompt: true) },
-            onRefreshLevels: { [weak self] in self?.refreshLevels() },
-            onOpenLoginSettings: { [weak self] in self?.setOpenAtLogin($0) }
-        )
-        .preferredColorScheme(settings.appearanceMode.colorScheme)
-
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 336, height: 540),
-            styleMask: [.titled, .closable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "Edge Control"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = true
-        window.isMovableByWindowBackground = true
-        window.isReleasedWhenClosed = false
-        window.center()
-        let host = NSHostingView(rootView: content)
-        host.wantsLayer = true
-        host.layer?.cornerRadius = 22
-        host.layer?.masksToBounds = true
-        window.contentView = host
-        controlWindow = window
-
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -123,11 +84,124 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: - Reliable AppKit Menu Bar Icon + Popover
+
+    private func setupStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            let img = NSImage(systemSymbolName: "rectangle.inset.filled", accessibilityDescription: "Edge Control")
+            img?.isTemplate = true
+            button.image = img
+            button.toolTip = "Edge Control"
+            button.target = self
+            button.action = #selector(togglePopover(_:))
+        }
+        item.isVisible = settings.showMenuBarIcon
+        statusItem = item
+
+        let pop = NSPopover()
+        pop.behavior = .transient
+        pop.animates = true
+        pop.contentSize = NSSize(width: 336, height: 540)
+        pop.contentViewController = NSHostingController(rootView: makePanelView())
+        popover = pop
+    }
+
+    private func syncStatusItemVisibility() {
+        if statusItem == nil {
+            setupStatusItem()
+        }
+        statusItem?.isVisible = settings.showMenuBarIcon
+        if !settings.showMenuBarIcon {
+            popover?.performClose(nil)
+        }
+    }
+
+    @objc private func togglePopover(_ sender: AnyObject?) {
+        guard let pop = popover, let button = statusItem?.button else { return }
+        if pop.isShown {
+            pop.performClose(sender)
+        } else {
+            checkAccessibility(prompt: false)
+            refreshLevels()
+            pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    // MARK: - Draggable Normal-Level Control Window
+
+    func showControlWindow() {
+        popover?.performClose(nil)
+        checkAccessibility(prompt: false)
+        refreshLevels()
+
+        if let window = controlWindow {
+            window.level = .normal
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 336, height: 540),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Edge Control"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.level = .normal
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = true
+        window.isMovableByWindowBackground = true
+        window.isReleasedWhenClosed = false
+        window.center()
+
+        let host = NSHostingView(rootView: makePanelView())
+        host.wantsLayer = true
+        host.layer?.cornerRadius = 22
+        host.layer?.masksToBounds = true
+        window.contentView = host
+        controlWindow = window
+
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func makePanelView() -> some View {
+        MenuBarPanelView(
+            settings: settings,
+            live: live,
+            updater: updater,
+            onRefreshPermissions: { [weak self] in self?.openAccessibilitySettings() },
+            onRefreshLevels: { [weak self] in self?.refreshLevels() },
+            onOpenLoginSettings: { [weak self] in self?.setOpenAtLogin($0) }
+        )
+        .preferredColorScheme(settings.appearanceMode.colorScheme)
+    }
+
+    // MARK: - Permissions & Hardware
+
     func checkAccessibility(prompt: Bool) {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
-        let trusted = AXIsProcessTrustedWithOptions(options)
+        let trusted: Bool
+        if prompt {
+            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            trusted = AXIsProcessTrustedWithOptions(options)
+        } else {
+            trusted = AXIsProcessTrusted()
+        }
         DispatchQueue.main.async {
             self.live.accessibilityGranted = trusted
+        }
+    }
+
+    func openAccessibilitySettings() {
+        checkAccessibility(prompt: true)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
         }
     }
 

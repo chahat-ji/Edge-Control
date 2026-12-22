@@ -11,7 +11,7 @@ struct SettingsView: View {
     var onOpenLoginSettings: (Bool) -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             HStack {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
@@ -29,109 +29,30 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // Live trackpad map: reflects edge width, active area, corners, swap sides, and live touch pointer
+            // Unified trackpad preview matching Home (continuous inner glow, 25% thinner sliders, corner badges)
             InteractiveTrackpadMap(settings: settings, live: live)
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 11) {
-                    sectionLabel("Edges & Touch Area")
-                    VStack(spacing: 0) {
-                        VStack(spacing: 6) {
-                            CapsuleSlider(
-                                icon: "arrow.left.and.right.to.line",
-                                title: "Edge width",
-                                valueText: "\(Int(round(settings.edgeWidthPercent)))%",
-                                value: $settings.edgeWidthPercent,
-                                range: 2...15
-                            )
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        divider
-                        toggleRow(title: "Swap sides", subtitle: "Volume left, brightness right", isOn: $settings.swapSides)
-                        divider
-                        pickerRow(title: "Active area", subtitle: "Where a slide may start") {
-                            Picker("", selection: $settings.activeAreaRaw) {
-                                ForEach(ActiveArea.allCases) { area in
-                                    Text(area.label).tag(area.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 118)
-                        }
-                        divider
-                        pickerRow(title: "Modifier guard", subtitle: "Require held key") {
-                            Picker("", selection: $settings.modifierGuardRaw) {
-                                ForEach(ModifierGuard.allCases) { guardMode in
-                                    Text(guardMode.label).tag(guardMode.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 118)
-                        }
-                        divider
-                        toggleRow(title: "Left edge", subtitle: settings.swapSides ? "Volume" : "Brightness", isOn: $settings.leftEnabled)
-                        divider
-                        toggleRow(title: "Right edge", subtitle: settings.swapSides ? "Brightness" : "Volume", isOn: $settings.rightEnabled)
-                        divider
-                        toggleRow(title: "Top edge", subtitle: "Keyboard backlight", isOn: $settings.topEnabled)
-                        divider
-                        toggleRow(title: "Bottom edge", subtitle: "Media strip", isOn: $settings.bottomEnabled)
-                    }
-                    .glassCard(cornerRadius: 14)
-
-                    sectionLabel("Palm Rejection")
-                    VStack(spacing: 0) {
-                        toggleRow(title: "Ignore resting palm", subtitle: "Filters large single-touch contacts", isOn: $settings.palmRejectionEnabled)
-                        if settings.palmRejectionEnabled {
-                            divider
-                            CapsuleSlider(
-                                icon: "hand.raised.fill",
-                                title: "Max touch size",
-                                valueText: String(format: "%.1f", settings.palmSizeThreshold),
-                                value: $settings.palmSizeThreshold,
-                                range: 0.8...3.5
-                            )
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                        }
-                    }
-                    .glassCard(cornerRadius: 14)
-
-                    sectionLabel("While Sliding")
-                    VStack(spacing: 0) {
-                        toggleRow(title: "Hold the pointer", subtitle: "It stays put and hidden", isOn: $settings.holdPointer)
-                        divider
-                        toggleRow(title: "Precise sliding", subtitle: "Quarter steps by default", isOn: $settings.preciseSliding)
-                        divider
-                        toggleRow(title: "Fine control", subtitle: "Hold ⇧⌥ for quarter steps", isOn: $settings.fineControlEnabled)
-                        divider
-                        pickerRow(title: "Haptics", subtitle: "Rate-limited Force Touch tick") {
-                            Picker("", selection: $settings.hapticStrengthRaw) {
-                                ForEach(HapticStrength.allCases) { h in
-                                    Text(h.label).tag(h.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 100)
-                        }
-                        divider
-                        toggleRow(title: "Rolling tick sound", subtitle: "Subtle iOS-style click on each step", isOn: $settings.tickSoundEnabled)
-                    }
-                    .glassCard(cornerRadius: 14)
-
-                    sectionLabel("Media & Corners")
-                    VStack(spacing: 0) {
-                        toggleRow(title: "Slide to seek", subtitle: "Scrub bottom edge instead of skip", isOn: $settings.slideToSeek)
-                        divider
-                        toggleRow(title: "Double-tap play/pause", subtitle: "Middle of bottom edge", isOn: $settings.mediaDoubleTapMiddle)
-                        divider
-                        toggleRow(title: "Corner double-taps", subtitle: "4 configurable shortcuts", isOn: $settings.cornersEnabled)
-                        divider
+            ZStack(alignment: .top) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 11) {
+                        // Top quick action: Configure corners
                         Button(action: onOpenCorners) {
-                            HStack {
-                                Text("Configure corners")
-                                    .font(.system(size: 12, weight: .medium))
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(EdgeControlTheme.accent)
+                                    .frame(width: 26, height: 26)
+                                    .overlay(
+                                        Image(systemName: "viewfinder")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                    )
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Configure corners")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                    Text("4 double-tap shortcuts")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                }
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 11, weight: .semibold))
@@ -139,101 +60,190 @@ struct SettingsView: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 9)
+                            .glassCard(cornerRadius: 14)
                         }
                         .buttonStyle(.plain)
-                    }
-                    .glassCard(cornerRadius: 14)
 
-                    sectionLabel("HUD & Appearance")
-                    VStack(spacing: 0) {
-                        pickerRow(title: "HUD style", subtitle: "Level overlay") {
-                            Picker("", selection: $settings.hudStyleRaw) {
-                                ForEach(HUDStyle.allCases) { style in
-                                    Text(style.label).tag(style.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 118)
-                        }
-                        divider
-                        pickerRow(title: "Appearance", subtitle: "Light or dark panel") {
-                            Picker("", selection: $settings.appearanceModeRaw) {
-                                ForEach(AppearanceMode.allCases) { mode in
-                                    Text(mode.label).tag(mode.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 100)
-                        }
-                        divider
-                        pickerRow(title: "Backdrop", subtitle: "Panel background") {
-                            Picker("", selection: $settings.backdropStyleRaw) {
-                                ForEach(BackdropStyle.allCases) { bg in
-                                    Text(bg.label).tag(bg.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 100)
-                        }
-                    }
-                    .glassCard(cornerRadius: 14)
-
-                    sectionLabel("General & Updates")
-                    VStack(spacing: 0) {
-                        toggleRow(title: "Show in menu bar", subtitle: "Hide icon; reopen app to configure", isOn: $settings.showMenuBarIcon)
-                        divider
-                        toggleRow(
-                            title: "Open at login",
-                            subtitle: "Launch silently in menu bar",
-                            isOn: Binding(
-                                get: { settings.openAtLogin },
-                                set: { val in
-                                    settings.openAtLogin = val
-                                    onOpenLoginSettings(val)
-                                }
+                        // Top sliders group: Edge width, Sensitivity, Max touch size
+                        VStack(spacing: 8) {
+                            CapsuleSlider(
+                                icon: "arrow.left.and.right.to.line",
+                                title: "Edge width",
+                                valueText: "\(Int(round(settings.edgeWidthPercent)))%",
+                                value: $settings.edgeWidthPercent,
+                                range: 2...15
                             )
-                        )
-                        divider
-                        toggleRow(title: "Auto-check updates", subtitle: "Check GitHub on launch", isOn: $settings.autoCheckUpdates)
-                        divider
-                        VStack(alignment: .leading, spacing: 6) {
-                            TextField("owner/repo", text: $settings.updateRepoSlug)
-                                .textFieldStyle(.roundedBorder)
-                                .font(.system(size: 11))
-                            HStack {
-                                updateStatusView
-                                Spacer()
-                                Button("Check now") {
-                                    Task {
-                                        await updater.checkForUpdates(repoSlug: settings.updateRepoSlug, silent: false)
+                            CapsuleSlider(
+                                icon: "waveform.path.ecg",
+                                title: "Sensitivity",
+                                valueText: String(format: "%.1f×", settings.sensitivity),
+                                value: $settings.sensitivity,
+                                range: 0.5...4.0
+                            )
+                            if settings.palmRejectionEnabled {
+                                CapsuleSlider(
+                                    icon: "hand.raised.fill",
+                                    title: "Max touch size",
+                                    valueText: String(format: "%.1f", settings.palmSizeThreshold),
+                                    value: $settings.palmSizeThreshold,
+                                    range: 0.8...3.5
+                                )
+                            }
+                        }
+
+                        sectionLabel("Edges & Palm Rejection")
+                        VStack(spacing: 0) {
+                            toggleRow(title: "Swap sides", subtitle: "Volume left, brightness right", isOn: $settings.swapSides)
+                            divider
+                            pickerRow(title: "Active area", subtitle: "Where a slide may start") {
+                                Picker("", selection: $settings.activeAreaRaw) {
+                                    ForEach(ActiveArea.allCases) { area in
+                                        Text(area.label).tag(area.rawValue)
                                     }
+                                }
+                                .labelsHidden()
+                                .frame(width: 118)
+                            }
+                            divider
+                            pickerRow(title: "Modifier guard", subtitle: "Require held key") {
+                                Picker("", selection: $settings.modifierGuardRaw) {
+                                    ForEach(ModifierGuard.allCases) { guardMode in
+                                        Text(guardMode.label).tag(guardMode.rawValue)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 118)
+                            }
+                            divider
+                            toggleRow(title: "Ignore resting palm", subtitle: "Filters large single-touch contacts", isOn: $settings.palmRejectionEnabled)
+                            divider
+                            toggleRow(title: "Left edge", subtitle: settings.swapSides ? "Volume" : "Brightness", isOn: $settings.leftEnabled)
+                            divider
+                            toggleRow(title: "Right edge", subtitle: settings.swapSides ? "Brightness" : "Volume", isOn: $settings.rightEnabled)
+                            divider
+                            toggleRow(title: "Top edge", subtitle: "Keyboard backlight", isOn: $settings.topEnabled)
+                            divider
+                            toggleRow(title: "Bottom edge", subtitle: "Media strip", isOn: $settings.bottomEnabled)
+                        }
+                        .glassCard(cornerRadius: 14)
+
+                        sectionLabel("While Sliding")
+                        VStack(spacing: 0) {
+                            toggleRow(title: "Hold the pointer", subtitle: "It stays put and hidden", isOn: $settings.holdPointer)
+                            divider
+                            toggleRow(title: "Precise sliding", subtitle: "Half-step precision by default", isOn: $settings.preciseSliding)
+                            divider
+                            toggleRow(title: "Fine control", subtitle: "Hold ⇧⌥ for quarter steps", isOn: $settings.fineControlEnabled)
+                            divider
+                            pickerRow(title: "Haptics", subtitle: "Rate-limited Force Touch tick") {
+                                Picker("", selection: $settings.hapticStrengthRaw) {
+                                    ForEach(HapticStrength.allCases) { h in
+                                        Text(h.label).tag(h.rawValue)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 100)
+                            }
+                            divider
+                            toggleRow(title: "Rolling tick sound", subtitle: "Subtle iOS-style click on each step", isOn: $settings.tickSoundEnabled)
+                        }
+                        .glassCard(cornerRadius: 14)
+
+                        sectionLabel("Media & HUD")
+                        VStack(spacing: 0) {
+                            toggleRow(title: "Slide to seek", subtitle: "Scrub bottom edge instead of skip", isOn: $settings.slideToSeek)
+                            divider
+                            toggleRow(title: "Double-tap play/pause", subtitle: "Middle of bottom edge", isOn: $settings.mediaDoubleTapMiddle)
+                            divider
+                            toggleRow(title: "Corner double-taps", subtitle: "Enable all 4 corner shortcuts", isOn: $settings.cornersEnabled)
+                            divider
+                            pickerRow(title: "HUD style", subtitle: "Level overlay") {
+                                Picker("", selection: $settings.hudStyleRaw) {
+                                    ForEach(HUDStyle.allCases) { style in
+                                        Text(style.label).tag(style.rawValue)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 118)
+                            }
+                            divider
+                            pickerRow(title: "Appearance", subtitle: "Light or dark panel") {
+                                Picker("", selection: $settings.appearanceModeRaw) {
+                                    ForEach(AppearanceMode.allCases) { mode in
+                                        Text(mode.label).tag(mode.rawValue)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 100)
+                            }
+                            divider
+                            pickerRow(title: "Backdrop", subtitle: "Panel background") {
+                                Picker("", selection: $settings.backdropStyleRaw) {
+                                    ForEach(BackdropStyle.allCases) { bg in
+                                        Text(bg.label).tag(bg.rawValue)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 100)
+                            }
+                        }
+                        .glassCard(cornerRadius: 14)
+
+                        sectionLabel("General & Software Update")
+                        VStack(spacing: 0) {
+                            toggleRow(title: "Show in menu bar", subtitle: "Hide icon; reopen app to configure", isOn: $settings.showMenuBarIcon)
+                            divider
+                            toggleRow(
+                                title: "Open at login",
+                                subtitle: "Launch silently in background",
+                                isOn: Binding(
+                                    get: { settings.openAtLogin },
+                                    set: { val in
+                                        settings.openAtLogin = val
+                                        onOpenLoginSettings(val)
+                                    }
+                                )
+                            )
+                            divider
+                            toggleRow(title: "Automatic updates", subtitle: "Check for new versions on launch", isOn: $settings.autoCheckUpdates)
+                            divider
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Edge Control v\(updater.currentVersion)")
+                                        .font(.system(size: 12, weight: .medium))
+                                    updateStatusView
+                                }
+                                Spacer()
+                                updateActionButton
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            divider
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Accessibility")
+                                        .font(.system(size: 12, weight: .medium))
+                                    Text(live.accessibilityGranted ? "Granted" : "Needed for pointer freeze & native HUD")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button(live.accessibilityGranted ? "Open" : "Grant") {
+                                    onRefreshPermissions()
                                 }
                                 .controlSize(.small)
                             }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        divider
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Accessibility")
-                                    .font(.system(size: 12, weight: .medium))
-                                Text(live.accessibilityGranted ? "Granted" : "Required for pointer lock & keys")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button(live.accessibilityGranted ? "Recheck" : "Grant") {
-                                onRefreshPermissions()
-                            }
-                            .controlSize(.small)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
+                        .glassCard(cornerRadius: 14)
                     }
-                    .glassCard(cornerRadius: 14)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
                 }
-                .padding(.bottom, 6)
+
+                // Smooth fade separating the trackpad preview and scrolling menu
+                SettingsTopFade()
             }
         }
     }
@@ -242,18 +252,38 @@ struct SettingsView: View {
     private var updateStatusView: some View {
         switch updater.status {
         case .idle:
-            Text("Ready to check").font(.system(size: 10)).foregroundStyle(.secondary)
+            Text("Up to date checks enabled").font(.system(size: 10)).foregroundStyle(.secondary)
         case .checking:
-            Text("Checking…").font(.system(size: 10)).foregroundStyle(.secondary)
+            Text("Checking for updates…").font(.system(size: 10)).foregroundStyle(.secondary)
         case .upToDate(let v):
-            Text("Up to date (v\(v))").font(.system(size: 10)).foregroundStyle(.green)
-        case .available(let v, let url):
-            Button("Download \(v)") { updater.openRelease(url) }
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(EdgeControlTheme.accent)
-                .buttonStyle(.plain)
+            Text("You're up to date (v\(v))").font(.system(size: 10)).foregroundStyle(.green)
+        case .available(let v, _, _):
+            Text("Version \(v) is available").font(.system(size: 10, weight: .semibold)).foregroundStyle(EdgeControlTheme.accent)
+        case .downloading(let v, let p):
+            Text("Downloading \(v)… \(Int(p * 100))%").font(.system(size: 10)).foregroundStyle(.secondary)
+        case .downloaded:
+            Text("Downloaded — opened in Finder").font(.system(size: 10)).foregroundStyle(.green)
         case .error(let msg):
-            Text(msg).font(.system(size: 10)).foregroundStyle(.orange)
+            Text(msg).font(.system(size: 10)).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var updateActionButton: some View {
+        switch updater.status {
+        case .available(let version, let dmgURL, let pageURL):
+            Button("Update") {
+                Task { await updater.downloadAndOpen(version: version, dmgURL: dmgURL, fallbackPageURL: pageURL) }
+            }
+            .controlSize(.small)
+        case .checking, .downloading:
+            ProgressView()
+                .controlSize(.small)
+        default:
+            Button("Check") {
+                Task { await updater.checkForUpdates(silent: false) }
+            }
+            .controlSize(.small)
         }
     }
 

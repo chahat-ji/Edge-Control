@@ -214,8 +214,8 @@ public final class AppSettings: ObservableObject {
     @AppStorage("holdPointer") public var holdPointer = true
     @AppStorage("fineControlEnabled") public var fineControlEnabled = true
     @AppStorage("preciseSliding") public var preciseSliding = true
-    @AppStorage("hapticStrength") public var hapticStrengthRaw = HapticStrength.medium.rawValue
-    @AppStorage("tickSoundEnabled") public var tickSoundEnabled = true
+    @AppStorage("hapticStrength") public var hapticStrengthRaw = HapticStrength.strong.rawValue
+    @AppStorage("tickSoundEnabled") public var tickSoundEnabled = false
 
     // Palm & touch area
     @AppStorage("palmRejectionEnabled") public var palmRejectionEnabled = true
@@ -241,7 +241,7 @@ public final class AppSettings: ObservableObject {
     @AppStorage("showMenuBarIcon") public var showMenuBarIcon = true
     @AppStorage("openAtLogin") public var openAtLogin = false
     @AppStorage("autoCheckUpdates") public var autoCheckUpdates = true
-    @AppStorage("updateRepoSlug") public var updateRepoSlug = "chahat-ji/Edge-Control"
+    @AppStorage("didSeePermissionIntro") public var didSeePermissionIntro = false
 
     public var activeArea: ActiveArea {
         get { ActiveArea(rawValue: activeAreaRaw) ?? .whole }

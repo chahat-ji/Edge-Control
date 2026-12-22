@@ -245,199 +245,172 @@ struct CapsuleSlider: View {
     }
 }
 
-/// Polished 5:3 visual trackpad map shown in Settings:
-/// - Constant thin outer edge strips with Volume/Brightness/Key Light/Media icons.
-/// - Inner-glowing brand-color edge shadow scaling dynamically from 2% to 15% width.
+/// Unified trackpad preview shown in Settings:
+/// - Matches the Home trackpad card with 25% thinner vertical sliders (19 pt).
+/// - Continuous seamless inner glowing border around ALL 4 edges (zero corner breaks, uniform width).
 /// - Bright white corner shortcut icons.
-/// - Centered palm/touch-size indicator circle that resizes with the Max touch size slider.
+/// - Centered palm/touch-size indicator circle that scales with Max touch size.
 struct InteractiveTrackpadMap: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var live: LiveState
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let edgeFrac = max(0.02, min(0.15, settings.edgeWidthPercent / 100.0))
-            let glowDepthX = max(8, w * edgeFrac * 1.45)
-            let glowDepthY = max(7, h * edgeFrac * 1.45)
-            let activeFrac = CGFloat(settings.activeArea.maxStartY)
-            let activeH = h * activeFrac
+        let edgeFrac = max(0.02, min(0.15, settings.edgeWidthPercent / 100.0))
+        let glowStroke = CGFloat(6 + edgeFrac * 155) // uniform seamless glow width (2% -> ~9 pt, 15% -> ~29 pt)
+        let leftIsVolume = settings.swapSides
 
-            let leftIsVolume = settings.swapSides
-            let leftColor = leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop
-            let rightColor = leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop
-            let leftIcon = leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill"
-            let rightIcon = leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill"
+        let normPalm = max(0, min(1, (settings.palmSizeThreshold - 0.8) / (3.5 - 0.8)))
+        let palmDiameter: CGFloat = 18 + CGFloat(normPalm) * 42
 
-            // Circle diameter mapped cleanly from palm threshold (0.8...3.5 -> 20...66 pt)
-            let normPalm = max(0, min(1, (settings.palmSizeThreshold - 0.8) / (3.5 - 0.8)))
-            let palmDiameter: CGFloat = 20 + CGFloat(normPalm) * 46
+        ZStack {
+            // Base glass trackpad surface
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(scheme == .dark ? Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.90) : Color.black.opacity(0.14))
 
-            ZStack {
-                // Base trackpad glass surface
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(scheme == .dark ? Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.88) : Color.black.opacity(0.16))
+            // SINGLE CONTINUOUS INNER GLOW (zero corner breakage, uniform width on all 4 edges)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(
+                    AngularGradient(
+                        gradient: Gradient(colors: [
+                            EdgeControlTheme.accent.opacity(0.82),
+                            (leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop).opacity(0.70),
+                            EdgeControlTheme.accent.opacity(0.82),
+                            (leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop).opacity(0.70),
+                            EdgeControlTheme.accent.opacity(0.82)
+                        ]),
+                        center: .center
+                    ),
+                    lineWidth: glowStroke
+                )
+                .blur(radius: max(4, glowStroke * 0.42))
+                .opacity(0.65)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-                // INNER GLOW: Left edge (clipped to activeArea height)
-                if settings.leftEnabled {
-                    LinearGradient(
-                        colors: [
-                            EdgeControlTheme.accent.opacity(live.activeEdge == .left ? 0.85 : 0.58),
-                            leftColor.opacity(0.28),
-                            .clear
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: glowDepthX, height: activeH)
-                    .position(x: glowDepthX / 2, y: h - activeH / 2)
-                }
+            // Crisp continuous inner edge ring
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(EdgeControlTheme.accent.opacity(0.32), lineWidth: 1.0)
 
-                // INNER GLOW: Right edge (clipped to activeArea height)
-                if settings.rightEnabled {
-                    LinearGradient(
-                        colors: [
-                            EdgeControlTheme.accent.opacity(live.activeEdge == .right ? 0.85 : 0.58),
-                            rightColor.opacity(0.28),
-                            .clear
-                        ],
-                        startPoint: .trailing,
-                        endPoint: .leading
-                    )
-                    .frame(width: glowDepthX, height: activeH)
-                    .position(x: w - glowDepthX / 2, y: h - activeH / 2)
-                }
+            // Same layout as Home trackpad card, with 25% thinner vertical sliders
+            HStack(spacing: 10) {
+                VerticalGlassSlider(
+                    value: leftIsVolume ? live.volumeLevel : live.brightnessLevel,
+                    icon: leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill",
+                    topColor: leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop,
+                    bottomColor: leftIsVolume ? EdgeControlTheme.volumeBottom : EdgeControlTheme.brightnessBottom,
+                    enabled: settings.leftEnabled,
+                    active: live.activeEdge == .left
+                ) { _ in }
+                .frame(width: 19)
+                .allowsHitTesting(false)
 
-                // INNER GLOW: Top edge
-                if settings.topEnabled {
-                    LinearGradient(
-                        colors: [
-                            EdgeControlTheme.accent.opacity(live.activeEdge == .top ? 0.85 : 0.48),
-                            EdgeControlTheme.keyLight.opacity(0.22),
-                            .clear
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(width: w * 0.68, height: glowDepthY)
-                    .position(x: w / 2, y: glowDepthY / 2)
-                }
-
-                // INNER GLOW: Bottom edge
-                if settings.bottomEnabled {
-                    LinearGradient(
-                        colors: [
-                            EdgeControlTheme.accent.opacity(live.activeEdge == .bottom ? 0.85 : 0.52),
-                            EdgeControlTheme.accent.opacity(0.18),
-                            .clear
-                        ],
-                        startPoint: .bottom,
-                        endPoint: .top
-                    )
-                    .frame(width: w * 0.68, height: glowDepthY)
-                    .position(x: w / 2, y: h - glowDepthY / 2)
-                }
-
-                // Constant thin outer edge strips with icons
-                if settings.leftEnabled {
-                    VStack(spacing: 4) {
-                        Capsule()
-                            .fill(leftColor.opacity(0.95))
-                            .frame(width: 3, height: max(22, activeH * 0.48))
-                        Image(systemName: leftIcon)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.92))
-                    }
-                    .position(x: 11, y: h - activeH / 2)
-                }
-
-                if settings.rightEnabled {
-                    VStack(spacing: 4) {
-                        Capsule()
-                            .fill(rightColor.opacity(0.95))
-                            .frame(width: 3, height: max(22, activeH * 0.48))
-                        Image(systemName: rightIcon)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.92))
-                    }
-                    .position(x: w - 11, y: h - activeH / 2)
-                }
-
-                if settings.topEnabled {
-                    HStack(spacing: 5) {
+                VStack(spacing: 6) {
+                    // Top Key light capsule
+                    HStack(spacing: 4) {
                         Image(systemName: "light.max")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.90))
-                        Capsule()
-                            .fill(EdgeControlTheme.keyLight.opacity(0.92))
-                            .frame(width: 44, height: 3)
+                            .font(.system(size: 8.5, weight: .semibold))
+                        Text("Key light")
+                            .font(.system(size: 9, weight: .medium))
                     }
-                    .position(x: w / 2, y: 10)
-                }
+                    .foregroundStyle(.white.opacity(settings.topEnabled ? 0.90 : 0.40))
+                    .padding(.horizontal, 9)
+                    .frame(height: 19)
+                    .glassCard(cornerRadius: 999)
 
-                if settings.bottomEnabled {
-                    HStack(spacing: 5) {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.90))
-                        Capsule()
-                            .fill(EdgeControlTheme.accent.opacity(0.95))
-                            .frame(width: 44, height: 3)
-                    }
-                    .position(x: w / 2, y: h - 10)
-                }
+                    Spacer(minLength: 2)
 
-                // Bright white corner icons
-                if settings.cornersEnabled {
-                    cornerBadge(for: .topLeft, x: 18, y: 18)
-                    cornerBadge(for: .topRight, x: w - 18, y: 18)
-                    cornerBadge(for: .bottomLeft, x: 18, y: h - 18)
-                    cornerBadge(for: .bottomRight, x: w - 18, y: h - 18)
-                }
-
-                // Centered touch-size threshold circle (resizes with Max touch size slider)
-                VStack(spacing: 5) {
+                    // Centered touch-size threshold circle
                     if settings.palmRejectionEnabled {
                         Circle()
                             .fill(EdgeControlTheme.accent.opacity(0.18))
                             .overlay(
                                 Circle()
-                                    .strokeBorder(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
+                                    .strokeBorder(Color.white.opacity(0.80), style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
                             )
                             .frame(width: palmDiameter, height: palmDiameter)
                             .animation(.easeOut(duration: 0.14), value: palmDiameter)
+                    } else {
+                        Text("\(Int(round(settings.edgeWidthPercent)))% · \(settings.activeArea.label)")
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.88))
                     }
-                    Text("\(Int(round(settings.edgeWidthPercent)))% · \(settings.activeArea.label)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.88))
+
+                    Spacer(minLength: 2)
+
+                    // Bottom Media strip capsule
+                    HStack(spacing: 12) {
+                        Image(systemName: "backward.fill").font(.system(size: 7.5))
+                        Image(systemName: "play.fill").font(.system(size: 8))
+                        Image(systemName: "forward.fill").font(.system(size: 7.5))
+                    }
+                    .foregroundStyle(.white.opacity(settings.bottomEnabled ? 0.90 : 0.40))
+                    .frame(width: 78, height: 19)
+                    .glassCard(cornerRadius: 999)
                 }
 
-                // Crisp outer glass border
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                VerticalGlassSlider(
+                    value: leftIsVolume ? live.brightnessLevel : live.volumeLevel,
+                    icon: leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill",
+                    topColor: leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop,
+                    bottomColor: leftIsVolume ? EdgeControlTheme.brightnessBottom : EdgeControlTheme.volumeBottom,
+                    enabled: settings.rightEnabled,
+                    active: live.activeEdge == .right
+                ) { _ in }
+                .frame(width: 19)
+                .allowsHitTesting(false)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
+            // Bright white corner icons pinned cleanly at all 4 corners
+            if settings.cornersEnabled {
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    cornerBadge(for: .topLeft, x: 16, y: 16)
+                    cornerBadge(for: .topRight, x: w - 16, y: 16)
+                    cornerBadge(for: .bottomLeft, x: 16, y: h - 16)
+                    cornerBadge(for: .bottomRight, x: w - 16, y: h - 16)
+                }
+            }
         }
         .aspectRatio(5.0 / 3.0, contentMode: .fit)
         .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func cornerBadge(for corner: TrackpadCorner, x: CGFloat, y: CGFloat) -> some View {
         let action = settings.action(for: corner)
         return Circle()
-            .fill(Color.white.opacity(action == .doNothing ? 0.10 : 0.18))
+            .fill(Color.black.opacity(0.45))
             .overlay(
                 Circle()
-                    .strokeBorder(Color.white.opacity(action == .doNothing ? 0.20 : 0.42), lineWidth: 0.8)
+                    .strokeBorder(Color.white.opacity(action == .doNothing ? 0.25 : 0.65), lineWidth: 0.9)
             )
-            .frame(width: 22, height: 22)
+            .frame(width: 21, height: 21)
             .overlay(
                 Image(systemName: action.symbolName)
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.45) : Color.white.opacity(0.96))
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.55) : Color.white)
             )
             .position(x: x, y: y)
+    }
+}
+
+/// Smooth translucent fade separating the pinned trackpad preview from the scrolling Settings list.
+struct SettingsTopFade: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        LinearGradient(
+            colors: [
+                (scheme == .dark ? EdgeControlTheme.obsidian : Color(red: 0.95, green: 0.96, blue: 0.98)).opacity(0.85),
+                .clear
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 18)
+        .allowsHitTesting(false)
     }
 }

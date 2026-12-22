@@ -4,6 +4,8 @@ import CoreAudio
 import CoreGraphics
 import Darwin
 import Foundation
+import IOKit
+import IOKit.hidsystem
 
 /// Unified hardware control, media keys, haptics, and 11 corner shortcut actions.
 public final class SystemController {
@@ -17,11 +19,30 @@ public final class SystemController {
     private var kbClient: NSObject?
     private var cachedBrightness: Double = 0.6
     private var cachedKeyLight: Double = 0.4
+    private var hidConnect: io_connect_t = 0
     private lazy var tickSoundData: Data = Self.generateTickWAV()
 
     private init() {
         loadDisplayServices()
         loadKeyboardBrightness()
+        openHIDSystem()
+    }
+
+    deinit {
+        if hidConnect != 0 {
+            IOServiceClose(hidConnect)
+        }
+    }
+
+    private func openHIDSystem() {
+        let matching = IOServiceMatching(kIOHIDSystemClass)
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
+        guard service != 0 else { return }
+        defer { IOObjectRelease(service) }
+        var conn: io_connect_t = 0
+        if IOServiceOpen(service, mach_task_self_, UInt32(kIOHIDParamConnectType), &conn) == KERN_SUCCESS {
+            hidConnect = conn
+        }
     }
 
     // MARK: - Dynamic Private Framework Loaders
@@ -340,12 +361,36 @@ public final class SystemController {
         }
     }
 
-    // MARK: - Event Posting Helpers
+    // MARK: - Event Posting Helpers (IOHIDPostEvent for reliable native macOS HUD)
 
     private func postSystemKey(_ key: Int32) {
         func send(down: Bool) {
-            let flags = NSEvent.ModifierFlags(rawValue: down ? 0xa00 : 0xb00)
-            let data1 = Int((key << 16) | (down ? 0xa00 : 0xb00))
+            let state: Int32 = down ? 0xa00 : 0xb00
+            let data1 = (key << 16) | state
+
+            if hidConnect != 0 {
+                var eventData = NXEventData()
+                eventData.compound.subType = Int16(NX_SUBTYPE_AUX_CONTROL_BUTTONS)
+                eventData.compound.misc.L.0 = data1
+                eventData.compound.misc.L.1 = -1
+
+                let loc = IOGPoint(x: 0, y: 0)
+                let res = IOHIDPostEvent(
+                    hidConnect,
+                    UInt32(NX_SYSDEFINED),
+                    loc,
+                    &eventData,
+                    UInt32(kNXEventDataVersion),
+                    UInt32(state),
+                    0
+                )
+                if res == KERN_SUCCESS {
+                    return
+                }
+            }
+
+            // Fallback: NSEvent / CGEvent
+            let flags = NSEvent.ModifierFlags(rawValue: UInt(state))
             guard let ev = NSEvent.otherEvent(
                 with: .systemDefined,
                 location: .zero,
@@ -354,7 +399,7 @@ public final class SystemController {
                 windowNumber: 0,
                 context: nil,
                 subtype: 8,
-                data1: data1,
+                data1: Int(data1),
                 data2: -1
             ) else { return }
             ev.cgEvent?.post(tap: .cghidEventTap)

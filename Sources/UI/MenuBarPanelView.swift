@@ -49,8 +49,11 @@ struct MenuBarPanelView: View {
     }
 
     private var mainContent: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 11) {
             header
+            if !live.accessibilityGranted && !settings.didSeePermissionIntro {
+                permissionIntroCard
+            }
             trackpadCard
             quickTileGrid
             VStack(spacing: 8) {
@@ -71,6 +74,39 @@ struct MenuBarPanelView: View {
             }
             footer
         }
+    }
+
+    private var permissionIntroCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "hand.raised.shield.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(EdgeControlTheme.accent)
+                Text("Optional Accessibility Access")
+                    .font(.system(size: 11.5, weight: .semibold))
+                Spacer()
+            }
+            Text("Volume & brightness work already. Enable Accessibility to freeze the cursor, post media keys, and show the native macOS HUD.")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button("Open Settings") {
+                    settings.didSeePermissionIntro = true
+                    onRefreshPermissions()
+                }
+                .controlSize(.small)
+                Button("Later") {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        settings.didSeePermissionIntro = true
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .glassCard(cornerRadius: 14)
     }
 
     private var header: some View {
@@ -278,14 +314,21 @@ struct MenuBarPanelView: View {
 
             Spacer()
 
-            footerCircleButton(icon: "arrow.clockwise", label: "Refresh") {
-                onRefreshLevels()
-                onRefreshPermissions()
-            }
-
-            footerCircleButton(icon: "power", label: "Quit") {
+            Button {
                 NSApp.terminate(nil)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "power")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Quit")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .glassCard(cornerRadius: 999)
             }
+            .buttonStyle(.plain)
+            .help("Quit Edge Control")
         }
     }
 

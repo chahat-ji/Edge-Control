@@ -43,8 +43,8 @@ public final class GestureEngine {
     private static let doubleTapInterval: TimeInterval = 0.34
     private static let tapMoveTolerance: Float = 0.06
     private static let mediaSwipeThreshold: Float = 0.14
-    private static let slideEngageThreshold: Float = 0.020
-    private static let minTickInterval: TimeInterval = 0.052
+    private static let slideEngageThreshold: Float = 0.016
+    private static let minTickInterval: TimeInterval = 0.032
 
     public init(
         settings: AppSettings,
@@ -118,7 +118,7 @@ public final class GestureEngine {
         shiftHeld: Bool,
         optionHeld: Bool
     ) -> Float {
-        if preciseSliding { return 0.25 }
+        if preciseSliding { return 0.5 }
         if fineControlEnabled && shiftHeld && optionHeld { return 0.25 }
         return 1.0
     }
@@ -295,27 +295,27 @@ public final class GestureEngine {
             optionHeld: flags.contains(.option)
         )
 
-        // Base step threshold scaled by sensitivity (higher sensitivity = smaller drag needed)
-        let baseStep: Float = Float(0.085 / max(0.5, settings.sensitivity))
+        // Sensitivity directly controls drag distance required per step (0.5x = slow/wide, 4.0x = fast/responsive)
+        let baseStep: Float = Float(0.11 / max(0.4, settings.sensitivity))
 
         switch edge {
         case .left:
             deltaAccumulator += dy
-            processRateLimitedStep(deltaThreshold: baseStep * precision) { up in
+            processRateLimitedStep(deltaThreshold: baseStep) { up in
                 let isVolume = settings.swapSides
                 self.adjustControl(isVolume: isVolume, up: up, precision: precision, edge: .left)
             }
 
         case .right:
             deltaAccumulator += dy
-            processRateLimitedStep(deltaThreshold: baseStep * precision) { up in
+            processRateLimitedStep(deltaThreshold: baseStep) { up in
                 let isVolume = !settings.swapSides
                 self.adjustControl(isVolume: isVolume, up: up, precision: precision, edge: .right)
             }
 
         case .top:
             deltaAccumulator += dx
-            processRateLimitedStep(deltaThreshold: baseStep * precision) { up in
+            processRateLimitedStep(deltaThreshold: baseStep) { up in
                 self.adjustKeyLight(up: up, precision: precision)
             }
 
@@ -438,7 +438,7 @@ public final class GestureEngine {
     }
 
     private func adjustControl(isVolume: Bool, up: Bool, precision: Float, edge: TrackpadEdge) {
-        let useNative = settings.hudStyle == .native
+        let useNative = settings.hudStyle == .native && live.accessibilityGranted
         let delta = (up ? 1.0 : -1.0) * (1.0 / 16.0) * Double(precision)
 
         if isVolume {
@@ -470,7 +470,7 @@ public final class GestureEngine {
     }
 
     private func adjustKeyLight(up: Bool, precision: Float) {
-        let useNative = settings.hudStyle == .native
+        let useNative = settings.hudStyle == .native && live.accessibilityGranted
         let delta = (up ? 1.0 : -1.0) * (1.0 / 16.0) * Double(precision)
         let newLevel = system.adjustKeyLight(by: delta, postMediaKey: useNative)
         fireFeedbackTick()

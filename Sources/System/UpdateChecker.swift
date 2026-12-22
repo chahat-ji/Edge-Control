@@ -2,20 +2,25 @@ import AppKit
 import Foundation
 import ServiceManagement
 
-/// Tiny zero-dependency GitHub Releases JSON update checker (~15 KB compiled).
+/// Commercial-style, zero-dependency software updater backed by official GitHub Releases.
+/// Release source is hardcoded for distribution builds and not editable by end users.
 public final class UpdateChecker: ObservableObject {
     public enum Status: Equatable {
         case idle
         case checking
         case upToDate(String)
-        case available(version: String, url: URL)
+        case available(version: String, dmgURL: URL?, pageURL: URL)
+        case downloading(version: String, progress: Double)
+        case downloaded(URL)
         case error(String)
     }
+
+    private static let releaseRepo = "chahat-ji/Edge-Control"
 
     @Published public var status: Status = .idle
 
     public var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
     }
 
     public init() {}
@@ -39,13 +44,8 @@ public final class UpdateChecker: ObservableObject {
     }
 
     @MainActor
-    public func checkForUpdates(repoSlug: String, silent: Bool = false) async {
-        let cleanSlug = repoSlug.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard cleanSlug.contains("/"),
-              let url = URL(string: "https://api.github.com/repos/\(cleanSlug)/releases/latest") else {
-            if !silent {
-                status = .error("Set owner/repo in Settings")
-            }
+    public func checkForUpdates(silent: Bool = false) async {
+        guard let url = URL(string: "https://api.github.com/repos/\(Self.releaseRepo)/releases/latest") else {
             return
         }
 
@@ -56,27 +56,58 @@ public final class UpdateChecker: ObservableObject {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                status = silent ? .idle : .error("Release not found")
+                status = silent ? .idle : .error("No updates available right now")
                 return
+            }
+
+            struct Asset: Decodable {
+                let name: String
+                let browser_download_url: String
             }
             struct Release: Decodable {
                 let tag_name: String
                 let html_url: String
+                let assets: [Asset]?
             }
+
             let release = try JSONDecoder().decode(Release.self, from: data)
             if Self.isNewer(remote: release.tag_name, current: currentVersion),
                let pageURL = URL(string: release.html_url) {
-                status = .available(version: release.tag_name, url: pageURL)
+                let dmgURL = release.assets?
+                    .first(where: { $0.name.lowercased().hasSuffix(".dmg") })
+                    .flatMap { URL(string: $0.browser_download_url) }
+                status = .available(version: release.tag_name, dmgURL: dmgURL, pageURL: pageURL)
             } else {
                 status = .upToDate(currentVersion)
             }
         } catch {
-            status = silent ? .idle : .error("Offline or unreachable")
+            status = silent ? .idle : .error("Unable to check for updates")
         }
     }
 
-    public func openRelease(_ url: URL) {
-        NSWorkspace.shared.open(url)
+    @MainActor
+    public func downloadAndOpen(version: String, dmgURL: URL?, fallbackPageURL: URL) async {
+        guard let dmgURL else {
+            NSWorkspace.shared.open(fallbackPageURL)
+            return
+        }
+
+        status = .downloading(version: version, progress: 0.15)
+        do {
+            let (tempURL, _) = try await URLSession.shared.download(from: dmgURL)
+            status = .downloading(version: version, progress: 0.90)
+
+            let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                ?? URL(fileURLWithPath: NSTemporaryDirectory())
+            let destURL = downloads.appendingPathComponent(dmgURL.lastPathComponent)
+            try? FileManager.default.removeItem(at: destURL)
+            try FileManager.default.moveItem(at: tempURL, to: destURL)
+
+            status = .downloaded(destURL)
+            NSWorkspace.shared.open(destURL)
+        } catch {
+            status = .error("Download failed — try again")
+        }
     }
 }
 
