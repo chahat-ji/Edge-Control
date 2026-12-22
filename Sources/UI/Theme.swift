@@ -302,28 +302,13 @@ struct InteractiveTrackpadMap: View {
                 }
                 .frame(width: 24)
 
-                // Center column: Top Key Light bar + palm circle + Bottom Media bar
+                // Center column: Top & Bottom bars (swappable) + palm circle
                 VStack(spacing: 0) {
-                    // Slimmer top Key Light bar aligned with outer margin
-                    HStack(spacing: 5) {
-                        Image(systemName: "light.max")
-                            .font(.system(size: 8.5, weight: .semibold))
-                        Text("Key light")
-                            .font(.system(size: 9.5, weight: .medium))
-                        Spacer()
-                        Text("\(Int(round(live.keyLightLevel * 100)))%")
-                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .fixedSize()
+                    if settings.swapTopBottom {
+                        compactMediaBar(enabled: settings.topEnabled)
+                    } else {
+                        compactKeyLightBar(enabled: settings.topEnabled)
                     }
-                    .foregroundStyle(settings.topEnabled ? Color.white : Color.white.opacity(0.45))
-                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 22)
-                    .background(Capsule().fill(Color.black.opacity(0.40)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
 
                     Spacer(minLength: 4)
 
@@ -344,22 +329,11 @@ struct InteractiveTrackpadMap: View {
 
                     Spacer(minLength: 4)
 
-                    // Slimmer bottom Media bar aligned with outer margin
-                    HStack(spacing: 0) {
-                        Spacer()
-                        Image(systemName: "backward.fill").font(.system(size: 8))
-                        Spacer()
-                        Image(systemName: "play.fill").font(.system(size: 8.5))
-                        Spacer()
-                        Image(systemName: "forward.fill").font(.system(size: 8))
-                        Spacer()
+                    if settings.swapTopBottom {
+                        compactKeyLightBar(enabled: settings.bottomEnabled)
+                    } else {
+                        compactMediaBar(enabled: settings.bottomEnabled)
                     }
-                    .foregroundStyle(settings.bottomEnabled ? Color.white : Color.white.opacity(0.45))
-                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 22)
-                    .background(Capsule().fill(Color.black.opacity(0.40)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -386,6 +360,46 @@ struct InteractiveTrackpadMap: View {
         .aspectRatio(5.0 / 3.0, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func compactKeyLightBar(enabled: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "light.max")
+                .font(.system(size: 8.5, weight: .semibold))
+            Text("Key light")
+                .font(.system(size: 9.5, weight: .medium))
+            Spacer()
+            Text("\(Int(round(live.keyLightLevel * 100)))%")
+                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.45))
+        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity)
+        .frame(height: 22)
+        .background(Capsule().fill(Color.black.opacity(0.40)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
+    }
+
+    private func compactMediaBar(enabled: Bool) -> some View {
+        HStack(spacing: 0) {
+            Spacer()
+            Image(systemName: "backward.fill").font(.system(size: 8))
+            Spacer()
+            Image(systemName: "play.fill").font(.system(size: 8.5))
+            Spacer()
+            Image(systemName: "forward.fill").font(.system(size: 8))
+            Spacer()
+        }
+        .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.45))
+        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+        .frame(maxWidth: .infinity)
+        .frame(height: 22)
+        .background(Capsule().fill(Color.black.opacity(0.40)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
     }
 
     private func compactVerticalSlider(

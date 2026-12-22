@@ -80,6 +80,13 @@ struct SettingsView: View {
                                 value: $settings.sensitivity,
                                 range: 0.5...4.0
                             )
+                            CapsuleSlider(
+                                icon: "arrow.left.and.right",
+                                title: "Seek range",
+                                valueText: "\(Int(round(settings.seekSecondsPerSwipe)))s",
+                                value: $settings.seekSecondsPerSwipe,
+                                range: 20...1000
+                            )
                             if settings.palmRejectionEnabled {
                                 CapsuleSlider(
                                     icon: "hand.raised.fill",
@@ -94,6 +101,8 @@ struct SettingsView: View {
                         sectionLabel("Edges & Palm Rejection")
                         VStack(spacing: 0) {
                             toggleRow(title: "Swap sides", subtitle: "Volume left, brightness right", isOn: $settings.swapSides)
+                            divider
+                            toggleRow(title: "Swap top & bottom", subtitle: "Media top, key light bottom", isOn: $settings.swapTopBottom)
                             divider
                             pickerRow(title: "Active area", subtitle: "Where a slide may start") {
                                 Picker("", selection: $settings.activeAreaRaw) {
@@ -121,9 +130,9 @@ struct SettingsView: View {
                             divider
                             toggleRow(title: "Right edge", subtitle: settings.swapSides ? "Brightness" : "Volume", isOn: $settings.rightEnabled)
                             divider
-                            toggleRow(title: "Top edge", subtitle: "Keyboard backlight", isOn: $settings.topEnabled)
+                            toggleRow(title: "Top edge", subtitle: settings.swapTopBottom ? "Media strip" : "Keyboard backlight", isOn: $settings.topEnabled)
                             divider
-                            toggleRow(title: "Bottom edge", subtitle: "Media strip", isOn: $settings.bottomEnabled)
+                            toggleRow(title: "Bottom edge", subtitle: settings.swapTopBottom ? "Keyboard backlight" : "Media strip", isOn: $settings.bottomEnabled)
                         }
                         .glassCard(cornerRadius: 14)
 
@@ -151,7 +160,7 @@ struct SettingsView: View {
 
                         sectionLabel("Media & HUD")
                         VStack(spacing: 0) {
-                            toggleRow(title: "Slide to seek", subtitle: "Scrub bottom edge instead of skip", isOn: $settings.slideToSeek)
+                            toggleRow(title: "Slide to seek", subtitle: "Scrub media edge instead of skip", isOn: $settings.slideToSeek)
                             divider
                             toggleRow(title: "Double-tap play/pause", subtitle: "Middle of bottom edge", isOn: $settings.mediaDoubleTapMiddle)
                             divider
@@ -269,10 +278,12 @@ struct SettingsView: View {
             Text("Checking for updates…").font(.system(size: 10)).foregroundStyle(.secondary)
         case .upToDate(let v):
             Text("You're up to date (v\(v))").font(.system(size: 10)).foregroundStyle(.green)
-        case .available(let v, _, _):
+        case .available(let v, _, _, _, _):
             Text("Version \(v) is available").font(.system(size: 10, weight: .semibold)).foregroundStyle(EdgeControlTheme.accent)
         case .downloading(let v, let p):
             Text("Downloading \(v)… \(Int(p * 100))%").font(.system(size: 10)).foregroundStyle(.secondary)
+        case .installing(let v):
+            Text("Installing \(v) & relaunching…").font(.system(size: 10, weight: .semibold)).foregroundStyle(EdgeControlTheme.accent)
         case .downloaded:
             Text("Downloaded — opened in Finder").font(.system(size: 10)).foregroundStyle(.green)
         case .error(let msg):
@@ -283,12 +294,20 @@ struct SettingsView: View {
     @ViewBuilder
     private var updateActionButton: some View {
         switch updater.status {
-        case .available(let version, let dmgURL, let pageURL):
+        case .available(let version, let zipURL, let dmgURL, let sha256, let pageURL):
             Button("Update") {
-                Task { await updater.downloadAndOpen(version: version, dmgURL: dmgURL, fallbackPageURL: pageURL) }
+                Task {
+                    await updater.downloadAndInstall(
+                        version: version,
+                        zipURL: zipURL,
+                        dmgURL: dmgURL,
+                        expectedSHA256: sha256,
+                        fallbackPageURL: pageURL
+                    )
+                }
             }
             .controlSize(.small)
-        case .checking, .downloading:
+        case .checking, .downloading, .installing:
             ProgressView()
                 .controlSize(.small)
         default:

@@ -317,27 +317,23 @@ public final class GestureEngine {
             }
 
         case .top:
-            deltaAccumulator += dx
-            processRateLimitedStep(deltaThreshold: baseStep) { up in
-                self.adjustKeyLight(up: up, precision: precision)
+            if settings.swapTopBottom {
+                handleMediaSlide(dx: dx, totalDX: totalDX, precision: precision, edge: .top)
+            } else {
+                deltaAccumulator += dx
+                processRateLimitedStep(deltaThreshold: baseStep) { up in
+                    self.adjustKeyLight(up: up, precision: precision, edge: .top)
+                }
             }
 
         case .bottom:
-            if settings.slideToSeek {
+            if settings.swapTopBottom {
                 deltaAccumulator += dx
-                processRateLimitedStep(deltaThreshold: baseStep * 1.1) { forward in
-                    self.system.seekMedia(forward: forward)
-                    self.fireFeedbackTick()
-                    self.notifyHUD(edge: .bottom, label: forward ? "Seek +" : "Seek −", value: 0.5)
+                processRateLimitedStep(deltaThreshold: baseStep) { up in
+                    self.adjustKeyLight(up: up, precision: precision, edge: .bottom)
                 }
-            } else if !didSkipThisTouch {
-                if abs(totalDX) >= Self.mediaSwipeThreshold {
-                    didSkipThisTouch = true
-                    let forward = totalDX > 0
-                    system.skipTrack(forward: forward)
-                    fireFeedbackTick()
-                    notifyHUD(edge: .bottom, label: forward ? "Next Track" : "Previous Track", value: forward ? 1.0 : 0.0)
-                }
+            } else {
+                handleMediaSlide(dx: dx, totalDX: totalDX, precision: precision, edge: .bottom)
             }
         }
     }
@@ -371,42 +367,69 @@ public final class GestureEngine {
                 } else {
                     lastCornerTap = (corner, now)
                 }
-            } else if activeEdge == .bottom && settings.bottomEnabled {
-                handleMediaStripTap(x: startX, now: now)
+            } else if activeEdge == (settings.swapTopBottom ? .top : .bottom),
+                      (settings.swapTopBottom ? settings.topEnabled : settings.bottomEnabled) {
+                handleMediaStripTap(x: startX, now: now, edge: settings.swapTopBottom ? .top : .bottom)
             }
         }
 
         endCurrentTouch()
     }
 
-    private func handleMediaStripTap(x: Float, now: TimeInterval) {
+    private func handleMediaSlide(dx: Float, totalDX: Float, precision: Float, edge: TrackpadEdge) {
+        if settings.slideToSeek {
+            guard abs(dx) > 0.0005 else { return }
+            let rangeSeconds = max(20.0, min(1000.0, settings.seekSecondsPerSwipe))
+            let deltaSeconds = Double(dx) * rangeSeconds * Double(precision)
+            system.seekMedia(deltaSeconds: deltaSeconds)
+
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastTickTime >= 0.08 {
+                lastTickTime = now
+                notifyHUD(edge: edge, label: dx > 0 ? "Seek »" : "« Seek", value: 0.5)
+            }
+        } else if !didSkipThisTouch {
+            if abs(totalDX) >= Self.mediaSwipeThreshold {
+                didSkipThisTouch = true
+                let forward = totalDX > 0
+                system.skipTrack(forward: forward)
+                fireFeedbackTick()
+                notifyHUD(edge: edge, label: forward ? "Next Track" : "Previous Track", value: forward ? 1.0 : 0.0)
+            }
+        }
+    }
+
+    private func handleMediaStripTap(x: Float, now: TimeInterval, edge: TrackpadEdge) {
         if x < 0.34 {
             system.skipTrack(forward: false)
             fireFeedbackTick()
-            notifyHUD(edge: .bottom, label: "Previous Track", value: 0.0)
+            notifyHUD(edge: edge, label: "Previous Track", value: 0.0)
         } else if x > 0.66 {
             system.skipTrack(forward: true)
             fireFeedbackTick()
-            notifyHUD(edge: .bottom, label: "Next Track", value: 1.0)
+            notifyHUD(edge: edge, label: "Next Track", value: 1.0)
         } else {
             if settings.mediaDoubleTapMiddle {
                 if now - lastMediaMiddleTapTime <= Self.doubleTapInterval {
                     lastMediaMiddleTapTime = 0
                     system.playPause()
                     fireFeedbackTick()
-                    notifyHUD(edge: .bottom, label: "Play / Pause", value: 0.5)
+                    notifyHUD(edge: edge, label: "Play / Pause", value: 0.5)
                 } else {
                     lastMediaMiddleTapTime = now
                 }
             } else {
                 system.playPause()
                 fireFeedbackTick()
-                notifyHUD(edge: .bottom, label: "Play / Pause", value: 0.5)
+                notifyHUD(edge: edge, label: "Play / Pause", value: 0.5)
             }
         }
     }
 
     private func endCurrentTouch() {
+        if settings.slideToSeek && engagedSlide && activeEdge == (settings.swapTopBottom ? .top : .bottom) {
+            system.endSeek()
+        }
         if didLockCursor {
             cursorLocker.unlock()
             didLockCursor = false
@@ -504,7 +527,7 @@ public final class GestureEngine {
         }
     }
 
-    private func adjustKeyLight(up: Bool, precision: Float) {
+    private func adjustKeyLight(up: Bool, precision: Float, edge: TrackpadEdge) {
         let wantsNative = settings.hudStyle == .native && live.accessibilityGranted
         let delta = (up ? 1.0 : -1.0) * (1.0 / 16.0) * Double(precision)
         let prev = system.readKeyLight() ?? live.keyLightLevel
@@ -523,11 +546,11 @@ public final class GestureEngine {
 
         DispatchQueue.main.async {
             self.live.keyLightLevel = newLevel
-            self.live.activeEdge = .top
+            self.live.activeEdge = edge
             self.live.activeStatusText = "Key light \(pct)%"
         }
         if !wantsNative {
-            hud.show(edge: .top, title: "Key light", symbol: "light.max", value: newLevel, kind: .keyLight)
+            hud.show(edge: edge, title: "Key light", symbol: "light.max", value: newLevel, kind: .keyLight)
         }
     }
 

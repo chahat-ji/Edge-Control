@@ -70,11 +70,11 @@ struct MenuBarPanelView: View {
                         range: 0.5...4.0
                     )
                     CapsuleSlider(
-                        icon: "arrow.left.and.right.to.line",
-                        title: "Edge width",
-                        valueText: "\(Int(round(settings.edgeWidthPercent)))%",
-                        value: $settings.edgeWidthPercent,
-                        range: 2...15
+                        icon: "arrow.left.and.right",
+                        title: "Seek range",
+                        valueText: "\(Int(round(settings.seekSecondsPerSwipe)))s",
+                        value: $settings.seekSecondsPerSwipe,
+                        range: 20...1000
                     )
                 }
             }
@@ -168,48 +168,25 @@ struct MenuBarPanelView: View {
             }
 
             VStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "light.max")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("Key light")
-                        .font(.system(size: 11, weight: .medium))
+                if settings.swapTopBottom {
+                    mediaStripPill(enabled: settings.topEnabled)
                     Spacer()
-                    Text("\(Int(round(live.keyLightLevel * 100)))%")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(EdgeControlTheme.keyLight)
+                    Text(settings.isEnabled ? live.activeStatusText : "Edge Control is paused")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    keyLightPill(enabled: settings.bottomEnabled)
+                } else {
+                    keyLightPill(enabled: settings.topEnabled)
+                    Spacer()
+                    Text(settings.isEnabled ? live.activeStatusText : "Edge Control is paused")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    mediaStripPill(enabled: settings.bottomEnabled)
                 }
-                .foregroundStyle(settings.topEnabled ? .primary : .secondary)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .glassCard(cornerRadius: 999)
-                .opacity(settings.topEnabled ? 1 : 0.45)
-
-                Spacer()
-
-                Text(settings.isEnabled ? live.activeStatusText : "Edge Control is paused")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-
-                Spacer()
-
-                HStack(spacing: 18) {
-                    Button { SystemController.shared.skipTrack(forward: false) } label: {
-                        Image(systemName: "backward.fill").font(.system(size: 10))
-                    }
-                    Button { SystemController.shared.playPause() } label: {
-                        Image(systemName: "play.fill").font(.system(size: 11))
-                    }
-                    Button { SystemController.shared.skipTrack(forward: true) } label: {
-                        Image(systemName: "forward.fill").font(.system(size: 10))
-                    }
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(settings.bottomEnabled ? .primary : .secondary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 30)
-                .glassCard(cornerRadius: 999)
-                .opacity(settings.bottomEnabled ? 1 : 0.45)
             }
 
             VerticalGlassSlider(
@@ -234,8 +211,50 @@ struct MenuBarPanelView: View {
         .glassCard(cornerRadius: 20)
     }
 
+    private func keyLightPill(enabled: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "light.max")
+                .font(.system(size: 11, weight: .semibold))
+            Text("Key light")
+                .font(.system(size: 11, weight: .medium))
+            Spacer()
+            Text("\(Int(round(live.keyLightLevel * 100)))%")
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(EdgeControlTheme.keyLight)
+        }
+        .foregroundStyle(enabled ? .primary : .secondary)
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .glassCard(cornerRadius: 999)
+        .opacity(enabled ? 1 : 0.45)
+    }
+
+    private func mediaStripPill(enabled: Bool) -> some View {
+        HStack(spacing: 18) {
+            Button { SystemController.shared.skipTrack(forward: false) } label: {
+                Image(systemName: "backward.fill").font(.system(size: 10))
+            }
+            Button { SystemController.shared.playPause() } label: {
+                Image(systemName: "play.fill").font(.system(size: 11))
+            }
+            Button { SystemController.shared.skipTrack(forward: true) } label: {
+                Image(systemName: "forward.fill").font(.system(size: 10))
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(enabled ? .primary : .secondary)
+        .frame(maxWidth: .infinity)
+        .frame(height: 30)
+        .glassCard(cornerRadius: 999)
+        .opacity(enabled ? 1 : 0.45)
+    }
+
     private var quickTileGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+        let mediaIsTop = settings.swapTopBottom
+        let mediaEnabled = mediaIsTop ? settings.topEnabled : settings.bottomEnabled
+        let keyLightEnabled = mediaIsTop ? settings.bottomEnabled : settings.topEnabled
+
+        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             quickTile(
                 icon: "waveform",
                 title: "Haptics",
@@ -258,19 +277,27 @@ struct MenuBarPanelView: View {
             quickTile(
                 icon: "forward.fill",
                 title: "Media",
-                subtitle: settings.bottomEnabled ? "Bottom edge" : "Off",
-                isOn: settings.bottomEnabled
+                subtitle: mediaEnabled ? (mediaIsTop ? "Top edge" : "Bottom edge") : "Off",
+                isOn: mediaEnabled
             ) {
-                settings.bottomEnabled.toggle()
+                if mediaIsTop {
+                    settings.topEnabled.toggle()
+                } else {
+                    settings.bottomEnabled.toggle()
+                }
             }
 
             quickTile(
                 icon: "keyboard.badge.ellipsis",
                 title: "Key light",
-                subtitle: settings.topEnabled ? "Top edge" : "Off",
-                isOn: settings.topEnabled
+                subtitle: keyLightEnabled ? (mediaIsTop ? "Bottom edge" : "Top edge") : "Off",
+                isOn: keyLightEnabled
             ) {
-                settings.topEnabled.toggle()
+                if mediaIsTop {
+                    settings.bottomEnabled.toggle()
+                } else {
+                    settings.topEnabled.toggle()
+                }
             }
         }
     }

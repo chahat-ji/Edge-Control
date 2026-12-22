@@ -15,11 +15,24 @@ public final class SystemController {
     private typealias DSSetBrightnessFn = @convention(c) (CGDirectDisplayID, Float) -> Int32
     private typealias SACLockScreenImmediateFn = @convention(c) () -> Int32
     private typealias CoreDockSendNotificationFn = @convention(c) (CFString, UnsafeMutableRawPointer?) -> Int32
+    private typealias MRMediaRemoteSendCommandFn = @convention(c) (UInt32, CFDictionary?) -> Bool
+    private typealias MRMediaRemoteGetNowPlayingInfoFn = @convention(c) (DispatchQueue, @escaping (CFDictionary?) -> Void) -> Void
+    private typealias MRMediaRemoteSetElapsedTimeFn = @convention(c) (Double) -> Void
+
+    // MediaRemote command IDs (MRCommand)
+    private static let kMRTogglePlayPause: UInt32 = 2
+    private static let kMRNextTrack: UInt32 = 4
+    private static let kMRPreviousTrack: UInt32 = 5
+    private static let kMRSkipForward: UInt32 = 17
+    private static let kMRSkipBackward: UInt32 = 18
 
     private var dsGetBrightness: DSGetBrightnessFn?
     private var dsSetBrightness: DSSetBrightnessFn?
     private var sacLockScreen: SACLockScreenImmediateFn?
     private var coreDockSendNotification: CoreDockSendNotificationFn?
+    private var mrSendCommand: MRMediaRemoteSendCommandFn?
+    private var mrGetNowPlayingInfo: MRMediaRemoteGetNowPlayingInfoFn?
+    private var mrSetElapsedTime: MRMediaRemoteSetElapsedTimeFn?
     private var kbClient: NSObject?
     private var cachedBrightness: Double = 0.6
     private var cachedKeyLight: Double = 0.4
@@ -27,6 +40,10 @@ public final class SystemController {
     private var brightnessTarget: Double = 0.6
     private var brightnessRampToken: UInt64 = 0
     private let brightnessQueue = DispatchQueue(label: "com.local.edgecontrol.brightness", qos: .userInteractive)
+    private let seekQueue = DispatchQueue(label: "com.local.edgecontrol.seek", qos: .userInteractive)
+    private let seekLock = NSLock()
+    private var seekProcess: Process?
+    private var seekStdin: FileHandle?
     private lazy var tickSoundData: Data = Self.generateTickWAV()
 
     private init() {
@@ -37,6 +54,7 @@ public final class SystemController {
     }
 
     deinit {
+        stopSeekHelper()
         if hidConnect != 0 {
             IOServiceClose(hidConnect)
         }
@@ -83,6 +101,17 @@ public final class SystemController {
         if let asHandle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY),
            let sym = dlsym(asHandle, "CoreDockSendNotification") {
             coreDockSendNotification = unsafeBitCast(sym, to: CoreDockSendNotificationFn.self)
+        }
+        if let mrHandle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY) {
+            if let sym = dlsym(mrHandle, "MRMediaRemoteSendCommand") {
+                mrSendCommand = unsafeBitCast(sym, to: MRMediaRemoteSendCommandFn.self)
+            }
+            if let sym = dlsym(mrHandle, "MRMediaRemoteGetNowPlayingInfo") {
+                mrGetNowPlayingInfo = unsafeBitCast(sym, to: MRMediaRemoteGetNowPlayingInfoFn.self)
+            }
+            if let sym = dlsym(mrHandle, "MRMediaRemoteSetElapsedTime") {
+                mrSetElapsedTime = unsafeBitCast(sym, to: MRMediaRemoteSetElapsedTimeFn.self)
+            }
         }
     }
 
@@ -273,20 +302,115 @@ public final class SystemController {
         return next
     }
 
-    // MARK: - Media Controls
+    // MARK: - Media Controls (MediaRemote primary + NX_KEYTYPE / Arrow fallback)
+
+    @discardableResult
+    private func sendMediaRemoteCommand(_ command: UInt32, options: [String: Any]? = nil) -> Bool {
+        guard let mrSendCommand else { return false }
+        return mrSendCommand(command, options as CFDictionary?)
+    }
 
     public func playPause() {
+        if sendMediaRemoteCommand(Self.kMRTogglePlayPause) {
+            return
+        }
         postSystemKey(NX_KEYTYPE_PLAY)
     }
 
     public func skipTrack(forward: Bool) {
+        if sendMediaRemoteCommand(forward ? Self.kMRNextTrack : Self.kMRPreviousTrack) {
+            return
+        }
         postSystemKey(forward ? NX_KEYTYPE_NEXT : NX_KEYTYPE_PREVIOUS)
     }
 
-    public func seekMedia(forward: Bool) {
-        postSystemKey(forward ? NX_KEYTYPE_FAST : NX_KEYTYPE_REWIND)
-        // Also send Right/Left Arrow for web/video players (YouTube, Chrome, Safari, VLC, QuickTime).
-        postKeyCombo(keyCode: forward ? 124 : 123, flags: [])
+    /// Continuously scrubs the active media session using the persistent Apple-signed
+    /// `seek_helper.swift` daemon (zero cold-start lag, zero snapbacks).
+    public func seekMedia(deltaSeconds: Double) {
+        guard deltaSeconds != 0 else { return }
+        let line = String(format: "SEEK %.3f\n", deltaSeconds)
+        sendSeekHelperLine(line)
+    }
+
+    public func endSeek() {
+        sendSeekHelperLine("END\n")
+    }
+
+    public func stopSeekHelper() {
+        seekLock.lock()
+        let proc = seekProcess
+        let stdin = seekStdin
+        seekProcess = nil
+        seekStdin = nil
+        seekLock.unlock()
+
+        if let stdin {
+            try? stdin.write(contentsOf: Data("QUIT\n".utf8))
+            try? stdin.close()
+        }
+        proc?.terminate()
+    }
+
+    private func sendSeekHelperLine(_ line: String) {
+        seekQueue.async { [weak self] in
+            guard let self else { return }
+            self.ensureSeekHelperRunning()
+            self.seekLock.lock()
+            let stdin = self.seekStdin
+            self.seekLock.unlock()
+            guard let stdin, let data = line.data(using: .utf8) else { return }
+            do {
+                try stdin.write(contentsOf: data)
+            } catch {
+                self.stopSeekHelper()
+            }
+        }
+    }
+
+    private func ensureSeekHelperRunning() {
+        seekLock.lock()
+        if let proc = seekProcess, proc.isRunning, seekStdin != nil {
+            seekLock.unlock()
+            return
+        }
+        seekLock.unlock()
+
+        guard let helperPath = Bundle.main.path(forResource: "seek_helper", ofType: "swift") else {
+            return
+        }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/swift")
+        proc.arguments = [helperPath]
+        let inPipe = Pipe()
+        let outPipe = Pipe()
+        proc.standardInput = inPipe
+        proc.standardOutput = outPipe
+        proc.standardError = FileHandle.nullDevice
+        proc.terminationHandler = { [weak self] terminated in
+            guard let self else { return }
+            self.seekLock.lock()
+            if self.seekProcess === terminated {
+                self.seekProcess = nil
+                self.seekStdin = nil
+            }
+            self.seekLock.unlock()
+        }
+
+        do {
+            try proc.run()
+        } catch {
+            return
+        }
+
+        seekLock.lock()
+        seekProcess = proc
+        seekStdin = inPipe.fileHandleForWriting
+        seekLock.unlock()
+
+        // Drain stdout asynchronously so the pipe buffer never fills and blocks the helper.
+        outPipe.fileHandleForReading.readabilityHandler = { handle in
+            _ = handle.availableData
+        }
     }
 
     // MARK: - Haptics & iOS-Style Rolling Tick Sound

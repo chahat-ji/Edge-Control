@@ -207,6 +207,7 @@ public final class AppSettings: ObservableObject {
     @AppStorage("edgeWidthPercent") public var edgeWidthPercent = 6.0
     @AppStorage("sensitivity") public var sensitivity = 2.0
     @AppStorage("swapSides") public var swapSides = false
+    @AppStorage("swapTopBottom") public var swapTopBottom = false
     @AppStorage("activeArea") public var activeAreaRaw = ActiveArea.whole.rawValue
     @AppStorage("modifierGuard") public var modifierGuardRaw = ModifierGuard.none.rawValue
 
@@ -223,6 +224,7 @@ public final class AppSettings: ObservableObject {
 
     // Media strip
     @AppStorage("slideToSeek") public var slideToSeek = false
+    @AppStorage("seekSecondsPerSwipe") public var seekSecondsPerSwipe = 120.0
     @AppStorage("mediaDoubleTapMiddle") public var mediaDoubleTapMiddle = true
 
     // Corners

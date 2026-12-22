@@ -29,6 +29,9 @@ cp "$ROOT_DIR/Config/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 if [[ -f "$ROOT_DIR/Config/AppIcon.icns" ]]; then
     cp "$ROOT_DIR/Config/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 fi
+if [[ -f "$ROOT_DIR/Config/seek_helper.swift" ]]; then
+    cp "$ROOT_DIR/Config/seek_helper.swift" "$APP_BUNDLE/Contents/Resources/seek_helper.swift"
+fi
 
 if [[ "$CONFIG" == "release" ]]; then
     strip -x "$APP_BUNDLE/Contents/MacOS/$APP_BINARY"
