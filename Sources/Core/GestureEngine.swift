@@ -40,8 +40,8 @@ public final class GestureEngine {
     private var lastCornerTap: (corner: TrackpadCorner, time: TimeInterval)?
     private var lastMediaMiddleTapTime: TimeInterval = 0
 
-    public static let cornerZone: Float = 0.18
-    private static let doubleTapInterval: TimeInterval = 0.34
+    public static let cornerZone: Float = 0.14
+    private static let doubleTapInterval: TimeInterval = 0.40
     private static let tapMoveTolerance: Float = 0.06
     private static let mediaSwipeThreshold: Float = 0.14
     private static let slideEngageThreshold: Float = 0.016
@@ -283,6 +283,7 @@ public final class GestureEngine {
             }
 
             engagedSlide = true
+            lastCornerTap = nil
             if settings.holdPointer {
                 cursorLocker.lock(hideCursor: true)
                 didLockCursor = true
@@ -364,7 +365,7 @@ public final class GestureEngine {
                             }
                             hud.show(edge: .top, title: label, symbol: symbol, value: muted ? 0.0 : self.system.readVolume(), kind: .media)
                         } else {
-                            notifyHUD(edge: nil, label: action.label, value: 1.0)
+                            notifyHUD(edge: nil, label: action.label, value: 1.0, symbol: action.symbolName)
                         }
                     }
                 } else {
@@ -530,12 +531,12 @@ public final class GestureEngine {
         }
     }
 
-    private func notifyHUD(edge: TrackpadEdge?, label: String, value: Double) {
+    private func notifyHUD(edge: TrackpadEdge?, label: String, value: Double, symbol: String? = nil) {
         DispatchQueue.main.async {
             self.live.activeEdge = edge
             self.live.activeStatusText = label
         }
         guard settings.hudStyle == .liquidGlass else { return }
-        hud.show(edge: edge ?? .bottom, title: label, symbol: edge == .bottom ? "music.note" : "sparkles", value: value, kind: .media)
+        hud.show(edge: edge ?? .bottom, title: label, symbol: symbol ?? (edge == .bottom ? "music.note" : "sparkles"), value: value, kind: .media)
     }
 }

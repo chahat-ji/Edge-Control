@@ -33,6 +33,9 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertEqual(GestureEngine.classifyCorner(x: 0.05, y: 0.05), .bottomLeft)
         XCTAssertEqual(GestureEngine.classifyCorner(x: 0.95, y: 0.05), .bottomRight)
         XCTAssertNil(GestureEngine.classifyCorner(x: 0.50, y: 0.50))
+        // Tighter cornerZone (0.14) keeps outer bottom strip taps clear for Previous/Next track
+        XCTAssertNil(GestureEngine.classifyCorner(x: 0.16, y: 0.05))
+        XCTAssertNil(GestureEngine.classifyCorner(x: 0.84, y: 0.05))
     }
 
     func testStepMultiplierQuarterSteps() {

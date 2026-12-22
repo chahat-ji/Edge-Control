@@ -219,7 +219,7 @@ public final class AppSettings: ObservableObject {
 
     // Palm & touch area
     @AppStorage("palmRejectionEnabled") public var palmRejectionEnabled = true
-    @AppStorage("palmSizeThreshold") public var palmSizeThreshold = 1.0
+    @AppStorage("palmSizeThreshold") public var palmSizeThreshold = 1.6
 
     // Media strip
     @AppStorage("slideToSeek") public var slideToSeek = false

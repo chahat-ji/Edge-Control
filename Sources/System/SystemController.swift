@@ -13,9 +13,13 @@ public final class SystemController {
 
     private typealias DSGetBrightnessFn = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     private typealias DSSetBrightnessFn = @convention(c) (CGDirectDisplayID, Float) -> Int32
+    private typealias SACLockScreenImmediateFn = @convention(c) () -> Int32
+    private typealias CoreDockSendNotificationFn = @convention(c) (CFString, UnsafeMutableRawPointer?) -> Int32
 
     private var dsGetBrightness: DSGetBrightnessFn?
     private var dsSetBrightness: DSSetBrightnessFn?
+    private var sacLockScreen: SACLockScreenImmediateFn?
+    private var coreDockSendNotification: CoreDockSendNotificationFn?
     private var kbClient: NSObject?
     private var cachedBrightness: Double = 0.6
     private var cachedKeyLight: Double = 0.4
@@ -28,6 +32,7 @@ public final class SystemController {
     private init() {
         loadDisplayServices()
         loadKeyboardBrightness()
+        loadPrivateSystemHelpers()
         openHIDSystem()
     }
 
@@ -68,6 +73,17 @@ public final class SystemController {
             return
         }
         kbClient = cls.init()
+    }
+
+    private func loadPrivateSystemHelpers() {
+        if let loginHandle = dlopen("/System/Library/PrivateFrameworks/login.framework/login", RTLD_LAZY),
+           let sym = dlsym(loginHandle, "SACLockScreenImmediate") {
+            sacLockScreen = unsafeBitCast(sym, to: SACLockScreenImmediateFn.self)
+        }
+        if let asHandle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY),
+           let sym = dlsym(asHandle, "CoreDockSendNotification") {
+            coreDockSendNotification = unsafeBitCast(sym, to: CoreDockSendNotificationFn.self)
+        }
     }
 
     // MARK: - Volume (CoreAudio + NX_KEYTYPE)
@@ -269,6 +285,8 @@ public final class SystemController {
 
     public func seekMedia(forward: Bool) {
         postSystemKey(forward ? NX_KEYTYPE_FAST : NX_KEYTYPE_REWIND)
+        // Also send Right/Left Arrow for web/video players (YouTube, Chrome, Safari, VLC, QuickTime).
+        postKeyCombo(keyCode: forward ? 124 : 123, flags: [])
     }
 
     // MARK: - Haptics & iOS-Style Rolling Tick Sound
@@ -378,17 +396,36 @@ public final class SystemController {
         case .mute:
             toggleMute()
         case .missionControl:
-            launchTool("/usr/bin/open", ["-a", "Mission Control"])
+            if !sendCoreDockNotification("com.apple.expose.awake") {
+                launchTool("/usr/bin/open", ["-a", "Mission Control"])
+            }
         case .appExpose:
-            postKeyCombo(keyCode: 125, flags: [.maskControl]) // Ctrl + Down Arrow
+            if !sendCoreDockNotification("com.apple.expose.front.awake") {
+                postKeyCombo(keyCode: 125, flags: [.maskControl]) // Ctrl + Down Arrow
+            }
         case .showDesktop:
-            postKeyCombo(keyCode: 103, flags: []) // F11
+            if !sendCoreDockNotification("com.apple.showdesktop.awake") {
+                postKeyCombo(keyCode: 103, flags: []) // F11
+            }
         case .launchpad:
-            launchTool("/usr/bin/open", ["-a", "Launchpad"])
+            let launchpadPath = "/System/Applications/Launchpad.app"
+            let appsPath = "/System/Applications/Apps.app"
+            if FileManager.default.fileExists(atPath: launchpadPath) {
+                launchTool("/usr/bin/open", [launchpadPath])
+            } else if FileManager.default.fileExists(atPath: appsPath) {
+                launchTool("/usr/bin/open", [appsPath])
+            } else {
+                _ = sendCoreDockNotification("com.apple.launchpad.toggle")
+            }
         case .lockScreen:
-            postKeyCombo(keyCode: 12, flags: [.maskControl, .maskCommand]) // Ctrl + Cmd + Q
+            lockScreen()
         case .screenSaver:
-            launchTool("/usr/bin/open", ["-a", "ScreenSaverEngine"])
+            let saverPath = "/System/Library/CoreServices/ScreenSaverEngine.app"
+            if FileManager.default.fileExists(atPath: saverPath) {
+                launchTool("/usr/bin/open", [saverPath])
+            } else {
+                launchTool("/usr/bin/open", ["-a", "ScreenSaverEngine"])
+            }
         case .toggleDarkMode:
             launchTool("/usr/bin/osascript", ["-e", "tell app \"System Events\" to tell appearance preferences to set dark mode to not dark mode"])
         case .screenshotSelection:
@@ -398,9 +435,25 @@ public final class SystemController {
         }
     }
 
-    // MARK: - Event Posting Helpers (CGEvent tap + fallback)
+    private func lockScreen() {
+        if let sacLockScreen, sacLockScreen() == 0 {
+            return
+        }
+        postKeyCombo(keyCode: 12, flags: [.maskControl, .maskCommand]) // Fallback: Ctrl + Cmd + Q
+    }
+
+    @discardableResult
+    private func sendCoreDockNotification(_ name: String) -> Bool {
+        guard let coreDockSendNotification else { return false }
+        return coreDockSendNotification(name as CFString, nil) == 0
+    }
+
+    // MARK: - Event Posting Helpers (IOHIDPostEvent + CGEvent fallback)
 
     private func postSystemKey(_ key: Int32) {
+        if postHIDSystemKey(key) {
+            return
+        }
         func send(down: Bool) {
             let state: Int32 = down ? 0xa00 : 0xb00
             let data1 = (key << 16) | state
@@ -409,7 +462,7 @@ public final class SystemController {
                 with: .systemDefined,
                 location: .zero,
                 modifierFlags: flags,
-                timestamp: 0,
+                timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: 0,
                 context: nil,
                 subtype: 8,
@@ -420,6 +473,18 @@ public final class SystemController {
         }
         send(down: true)
         send(down: false)
+    }
+
+    private func postHIDSystemKey(_ key: Int32) -> Bool {
+        guard hidConnect != 0 else { return false }
+        func send(down: Bool) -> kern_return_t {
+            var event = NXEventData()
+            event.compound.subType = Int16(NX_SUBTYPE_AUX_CONTROL_BUTTONS)
+            event.compound.misc.L.0 = (key << 16) | (down ? 0xa00 : 0xb00)
+            let loc = IOGPoint(x: 0, y: 0)
+            return IOHIDPostEvent(hidConnect, UInt32(NX_SYSDEFINED), loc, &event, UInt32(kNXEventDataVersion), 0, 0)
+        }
+        return send(down: true) == KERN_SUCCESS && send(down: false) == KERN_SUCCESS
     }
 
     private func postKeyCombo(keyCode: CGKeyCode, flags: CGEventFlags) {
