@@ -1,0 +1,334 @@
+import AppKit
+import AudioToolbox
+import CoreAudio
+import CoreGraphics
+import Darwin
+import Foundation
+
+/// Unified hardware control, media keys, haptics, and 11 corner shortcut actions.
+public final class SystemController {
+    public static let shared = SystemController()
+
+    private typealias DSGetBrightnessFn = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+    private typealias DSSetBrightnessFn = @convention(c) (CGDirectDisplayID, Float) -> Int32
+
+    private var dsGetBrightness: DSGetBrightnessFn?
+    private var dsSetBrightness: DSSetBrightnessFn?
+    private var kbClient: NSObject?
+    private var cachedBrightness: Double = 0.6
+    private var cachedKeyLight: Double = 0.4
+
+    private init() {
+        loadDisplayServices()
+        loadKeyboardBrightness()
+    }
+
+    // MARK: - Dynamic Private Framework Loaders
+
+    private func loadDisplayServices() {
+        let path = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
+        guard let h = dlopen(path, RTLD_LAZY) else { return }
+        if let g = dlsym(h, "DisplayServicesGetBrightness") {
+            dsGetBrightness = unsafeBitCast(g, to: DSGetBrightnessFn.self)
+        }
+        if let s = dlsym(h, "DisplayServicesSetBrightness") {
+            dsSetBrightness = unsafeBitCast(s, to: DSSetBrightnessFn.self)
+        }
+    }
+
+    private func loadKeyboardBrightness() {
+        let path = "/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness"
+        guard dlopen(path, RTLD_LAZY) != nil,
+              let cls = NSClassFromString("KeyboardBrightnessClient") as? NSObject.Type else {
+            return
+        }
+        kbClient = cls.init()
+    }
+
+    // MARK: - Volume (CoreAudio + NX_KEYTYPE)
+
+    private func defaultOutputDevice() -> AudioDeviceID {
+        var deviceID = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceID)
+        return deviceID
+    }
+
+    public func readVolume() -> Double {
+        let device = defaultOutputDevice()
+        guard device != kAudioObjectUnknown else { return 0.5 }
+        var volume: Float32 = 0.5
+        var size = UInt32(MemoryLayout<Float32>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &volume) == noErr {
+            return Double(max(0, min(1, volume)))
+        }
+        return 0.5
+    }
+
+    public func readMuted() -> Bool {
+        let device = defaultOutputDevice()
+        guard device != kAudioObjectUnknown else { return false }
+        var muted: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &muted) == noErr {
+            return muted != 0
+        }
+        return false
+    }
+
+    @discardableResult
+    public func adjustVolume(by delta: Double, postMediaKey: Bool) -> Double {
+        if postMediaKey {
+            let key: Int32 = delta >= 0 ? NX_KEYTYPE_SOUND_UP : NX_KEYTYPE_SOUND_DOWN
+            postSystemKey(key)
+            return max(0, min(1, readVolume() + delta))
+        }
+        let next = max(0, min(1, readVolume() + delta))
+        setVolume(next)
+        return next
+    }
+
+    public func setVolume(_ value: Double) {
+        let device = defaultOutputDevice()
+        guard device != kAudioObjectUnknown else { return }
+        var vol = Float32(max(0, min(1, value)))
+        let size = UInt32(MemoryLayout<Float32>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectSetPropertyData(device, &address, 0, nil, size, &vol)
+        if vol > 0.001 && readMuted() {
+            setMuted(false)
+        }
+    }
+
+    public func setMuted(_ muted: Bool) {
+        let device = defaultOutputDevice()
+        guard device != kAudioObjectUnknown else { return }
+        var val: UInt32 = muted ? 1 : 0
+        let size = UInt32(MemoryLayout<UInt32>.size)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectSetPropertyData(device, &address, 0, nil, size, &val)
+    }
+
+    public func toggleMute() {
+        setMuted(!readMuted())
+    }
+
+    // MARK: - Display Brightness
+
+    public func readBrightness() -> Double {
+        var value: Float = Float(cachedBrightness)
+        if let get = dsGetBrightness, get(CGMainDisplayID(), &value) == 0 {
+            cachedBrightness = Double(max(0, min(1, value)))
+        }
+        return cachedBrightness
+    }
+
+    @discardableResult
+    public func adjustBrightness(by delta: Double, postMediaKey: Bool) -> Double {
+        if postMediaKey {
+            let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
+            postSystemKey(key)
+            cachedBrightness = max(0, min(1, readBrightness() + delta))
+            return cachedBrightness
+        }
+        let next = max(0, min(1, readBrightness() + delta))
+        if let set = dsSetBrightness {
+            _ = set(CGMainDisplayID(), Float(next))
+            cachedBrightness = next
+        } else {
+            let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
+            postSystemKey(key)
+            cachedBrightness = next
+        }
+        return cachedBrightness
+    }
+
+    // MARK: - Keyboard Backlight
+
+    public func readKeyLight() -> Double? {
+        guard let kbClient else { return nil }
+        let sel = NSSelectorFromString("brightnessForKeyboard:")
+        guard kbClient.responds(to: sel),
+              let imp = kbClient.method(for: sel) else {
+            return cachedKeyLight
+        }
+        typealias Fn = @convention(c) (AnyObject, Selector, UInt64) -> Float
+        let fn = unsafeBitCast(imp, to: Fn.self)
+        let val = fn(kbClient, sel, 1)
+        cachedKeyLight = Double(max(0, min(1, val)))
+        return cachedKeyLight
+    }
+
+    @discardableResult
+    public func adjustKeyLight(by delta: Double, postMediaKey: Bool) -> Double {
+        if postMediaKey {
+            let key: Int32 = delta >= 0 ? NX_KEYTYPE_ILLUMINATION_UP : NX_KEYTYPE_ILLUMINATION_DOWN
+            postSystemKey(key)
+            cachedKeyLight = max(0, min(1, (readKeyLight() ?? cachedKeyLight) + delta))
+            return cachedKeyLight
+        }
+        let current = readKeyLight() ?? cachedKeyLight
+        let next = max(0, min(1, current + delta))
+        if let kbClient {
+            let sel = NSSelectorFromString("setBrightness:forKeyboard:")
+            if kbClient.responds(to: sel), let imp = kbClient.method(for: sel) {
+                typealias Fn = @convention(c) (AnyObject, Selector, Float, UInt64) -> Bool
+                let fn = unsafeBitCast(imp, to: Fn.self)
+                _ = fn(kbClient, sel, Float(next), 1)
+                cachedKeyLight = next
+                return next
+            }
+        }
+        let key: Int32 = delta >= 0 ? NX_KEYTYPE_ILLUMINATION_UP : NX_KEYTYPE_ILLUMINATION_DOWN
+        postSystemKey(key)
+        cachedKeyLight = next
+        return next
+    }
+
+    // MARK: - Media Controls
+
+    public func playPause() {
+        postSystemKey(NX_KEYTYPE_PLAY)
+    }
+
+    public func skipTrack(forward: Bool) {
+        postSystemKey(forward ? NX_KEYTYPE_NEXT : NX_KEYTYPE_PREVIOUS)
+    }
+
+    public func seekMedia(forward: Bool) {
+        postSystemKey(forward ? NX_KEYTYPE_FAST : NX_KEYTYPE_REWIND)
+    }
+
+    // MARK: - Haptics
+
+    public func performHaptic(_ strength: HapticStrength) {
+        guard strength != .off else { return }
+
+        // Primary: direct hardware Force Touch actuator (works reliably even in background menu bar apps)
+        let actuationID: Int32
+        switch strength {
+        case .off: return
+        case .light: actuationID = 1
+        case .medium: actuationID = 3
+        case .strong: actuationID = 4
+        }
+
+        if MultitouchBridge.fireHaptic(actuationID: actuationID) {
+            if strength == .strong {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.022) {
+                    _ = MultitouchBridge.fireHaptic(actuationID: 3)
+                }
+            }
+            return
+        }
+
+        // Fallback: AppKit performer on main thread
+        DispatchQueue.main.async {
+            let performer = NSHapticFeedbackManager.defaultPerformer
+            switch strength {
+            case .off: break
+            case .light: performer.perform(.alignment, performanceTime: .now)
+            case .medium: performer.perform(.generic, performanceTime: .now)
+            case .strong:
+                performer.perform(.levelChange, performanceTime: .now)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.018) {
+                    performer.perform(.generic, performanceTime: .now)
+                }
+            }
+        }
+    }
+
+    // MARK: - 11 Corner Actions
+
+    public func executeCornerAction(_ action: CornerAction) {
+        switch action {
+        case .doNothing:
+            break
+        case .mute:
+            toggleMute()
+        case .missionControl:
+            launchTool("/usr/bin/open", ["-a", "Mission Control"])
+        case .appExpose:
+            postKeyCombo(keyCode: 125, flags: [.maskControl]) // Ctrl + Down Arrow
+        case .showDesktop:
+            postKeyCombo(keyCode: 103, flags: []) // F11
+        case .launchpad:
+            launchTool("/usr/bin/open", ["-a", "Launchpad"])
+        case .lockScreen:
+            postKeyCombo(keyCode: 12, flags: [.maskControl, .maskCommand]) // Ctrl + Cmd + Q
+        case .screenSaver:
+            launchTool("/usr/bin/open", ["-a", "ScreenSaverEngine"])
+        case .toggleDarkMode:
+            launchTool("/usr/bin/osascript", ["-e", "tell app \"System Events\" to tell appearance preferences to set dark mode to not dark mode"])
+        case .screenshotSelection:
+            launchTool("/usr/sbin/screencapture", ["-ic"])
+        case .playPause:
+            playPause()
+        }
+    }
+
+    // MARK: - Event Posting Helpers
+
+    private func postSystemKey(_ key: Int32) {
+        func send(down: Bool) {
+            let flags = NSEvent.ModifierFlags(rawValue: down ? 0xa00 : 0xb00)
+            let data1 = Int((key << 16) | (down ? 0xa00 : 0xb00))
+            guard let ev = NSEvent.otherEvent(
+                with: .systemDefined,
+                location: .zero,
+                modifierFlags: flags,
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                subtype: 8,
+                data1: data1,
+                data2: -1
+            ) else { return }
+            ev.cgEvent?.post(tap: .cghidEventTap)
+        }
+        send(down: true)
+        send(down: false)
+    }
+
+    private func postKeyCombo(keyCode: CGKeyCode, flags: CGEventFlags) {
+        let src = CGEventSource(stateID: .hidSystemState)
+        guard let down = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: true),
+              let up = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: false) else {
+            return
+        }
+        down.flags = flags
+        up.flags = flags
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+    }
+
+    private func launchTool(_ path: String, _ args: [String]) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = args
+        try? p.run()
+    }
+}

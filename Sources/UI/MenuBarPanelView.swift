@@ -1,0 +1,301 @@
+import AppKit
+import SwiftUI
+
+struct MenuBarPanelView: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var live: LiveState
+    @ObservedObject var updater: UpdateChecker
+
+    var onRefreshPermissions: () -> Void
+    var onRefreshLevels: () -> Void
+    var onOpenLoginSettings: (Bool) -> Void
+
+    var body: some View {
+        ZStack {
+            if settings.backdropStyle == .ribbons {
+                RibbonsBackdrop()
+            } else {
+                WallpaperBackdrop()
+            }
+
+            Group {
+                switch live.panelRoute {
+                case .main:
+                    mainContent
+                case .settings:
+                    SettingsView(
+                        settings: settings,
+                        live: live,
+                        updater: updater,
+                        onBack: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .main } },
+                        onOpenCorners: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .corners } },
+                        onRefreshPermissions: onRefreshPermissions,
+                        onOpenLoginSettings: onOpenLoginSettings
+                    )
+                case .corners:
+                    CornerPickerView(
+                        settings: settings,
+                        onBack: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .settings } }
+                    )
+                }
+            }
+            .padding(14)
+        }
+        .frame(width: 332, height: 500)
+        .onAppear {
+            onRefreshLevels()
+        }
+    }
+
+    private var mainContent: some View {
+        VStack(spacing: 12) {
+            header
+            trackpadCard
+            quickTileGrid
+            VStack(spacing: 8) {
+                CapsuleSlider(
+                    icon: "waveform.path.ecg",
+                    title: "Sensitivity",
+                    valueText: String(format: "%.1f×", settings.sensitivity),
+                    value: $settings.sensitivity,
+                    range: 0.5...4.0
+                )
+                CapsuleSlider(
+                    icon: "arrow.left.and.right.to.line",
+                    title: "Edge width",
+                    valueText: "\(Int(round(settings.edgeWidthPercent)))%",
+                    value: $settings.edgeWidthPercent,
+                    range: 5...15
+                )
+            }
+            footer
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "rectangle.inset.filled")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(settings.isEnabled ? EdgeControlTheme.accent : .secondary)
+            Text("Edge Control")
+                .font(.system(size: 15, weight: .bold))
+            Spacer()
+
+            Button {
+                onRefreshPermissions()
+            } label: {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(!settings.isEnabled ? Color.gray : (live.accessibilityGranted ? Color.green : EdgeControlTheme.accent))
+                        .frame(width: 7, height: 7)
+                    Text(!settings.isEnabled ? "Paused" : (live.accessibilityGranted ? "Ready" : "Needs Access"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .glassCard(cornerRadius: 999)
+            }
+            .buttonStyle(.plain)
+
+            Toggle("", isOn: $settings.isEnabled)
+                .labelsHidden()
+                .toggleStyle(AccentSwitchStyle())
+                .fixedSize()
+                .help(settings.isEnabled ? "Pause Edge Control" : "Enable Edge Control")
+        }
+    }
+
+    private var trackpadCard: some View {
+        let leftIsVolume = settings.swapSides
+
+        return HStack(spacing: 12) {
+            VerticalGlassSlider(
+                value: leftIsVolume ? live.volumeLevel : live.brightnessLevel,
+                icon: leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill",
+                topColor: leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop,
+                bottomColor: leftIsVolume ? EdgeControlTheme.volumeBottom : EdgeControlTheme.brightnessBottom,
+                enabled: settings.leftEnabled,
+                active: live.activeEdge == .left
+            ) { newVal in
+                if leftIsVolume {
+                    SystemController.shared.setVolume(newVal)
+                    live.volumeLevel = newVal
+                } else {
+                    let delta = newVal - live.brightnessLevel
+                    live.brightnessLevel = SystemController.shared.adjustBrightness(by: delta, postMediaKey: false)
+                }
+            }
+
+            VStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "light.max")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Key light")
+                        .font(.system(size: 11, weight: .medium))
+                    Spacer()
+                    Text("\(Int(round(live.keyLightLevel * 100)))%")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(EdgeControlTheme.keyLight)
+                }
+                .foregroundStyle(settings.topEnabled ? .primary : .secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .glassCard(cornerRadius: 999)
+                .opacity(settings.topEnabled ? 1 : 0.45)
+
+                Spacer()
+
+                Text(settings.isEnabled ? live.activeStatusText : "Edge Control is paused")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                Spacer()
+
+                HStack(spacing: 18) {
+                    Button { SystemController.shared.skipTrack(forward: false) } label: {
+                        Image(systemName: "backward.fill").font(.system(size: 10))
+                    }
+                    Button { SystemController.shared.playPause() } label: {
+                        Image(systemName: "play.fill").font(.system(size: 11))
+                    }
+                    Button { SystemController.shared.skipTrack(forward: true) } label: {
+                        Image(systemName: "forward.fill").font(.system(size: 10))
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(settings.bottomEnabled ? .primary : .secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .glassCard(cornerRadius: 999)
+                .opacity(settings.bottomEnabled ? 1 : 0.45)
+            }
+
+            VerticalGlassSlider(
+                value: leftIsVolume ? live.brightnessLevel : live.volumeLevel,
+                icon: leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill",
+                topColor: leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop,
+                bottomColor: leftIsVolume ? EdgeControlTheme.brightnessBottom : EdgeControlTheme.volumeBottom,
+                enabled: settings.rightEnabled,
+                active: live.activeEdge == .right
+            ) { newVal in
+                if leftIsVolume {
+                    let delta = newVal - live.brightnessLevel
+                    live.brightnessLevel = SystemController.shared.adjustBrightness(by: delta, postMediaKey: false)
+                } else {
+                    SystemController.shared.setVolume(newVal)
+                    live.volumeLevel = newVal
+                }
+            }
+        }
+        .padding(12)
+        .frame(height: 174)
+        .glassCard(cornerRadius: 20)
+    }
+
+    private var quickTileGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            quickTile(
+                icon: "waveform",
+                title: "Haptics",
+                subtitle: settings.hapticStrength.label,
+                isOn: settings.hapticStrength != .off
+            ) {
+                settings.cycleHaptics()
+                SystemController.shared.performHaptic(settings.hapticStrength)
+            }
+
+            quickTile(
+                icon: "viewfinder",
+                title: "Corners",
+                subtitle: settings.cornersEnabled ? settings.action(for: .topRight).label : "Off",
+                isOn: settings.cornersEnabled
+            ) {
+                withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .corners }
+            }
+
+            quickTile(
+                icon: "forward.fill",
+                title: "Media",
+                subtitle: settings.bottomEnabled ? "Bottom edge" : "Off",
+                isOn: settings.bottomEnabled
+            ) {
+                settings.bottomEnabled.toggle()
+            }
+
+            quickTile(
+                icon: "keyboard.badge.ellipsis",
+                title: "Key light",
+                subtitle: settings.topEnabled ? "Top edge" : "Off",
+                isOn: settings.topEnabled
+            ) {
+                settings.topEnabled.toggle()
+            }
+        }
+    }
+
+    private func quickTile(
+        icon: String,
+        title: String,
+        subtitle: String,
+        isOn: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(isOn ? EdgeControlTheme.accent : Color.gray.opacity(0.35))
+                    .frame(width: 28, height: 28)
+                    .overlay(
+                        Image(systemName: icon)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                    )
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 9)
+            .glassCard(cornerRadius: 15)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            footerCircleButton(icon: "slider.horizontal.3", label: "Settings") {
+                withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .settings }
+            }
+
+            Spacer()
+
+            footerCircleButton(icon: "arrow.clockwise", label: "Refresh") {
+                onRefreshLevels()
+                onRefreshPermissions()
+            }
+
+            footerCircleButton(icon: "power", label: "Quit") {
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    private func footerCircleButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 32, height: 32)
+                .glassCard(cornerRadius: 999)
+        }
+        .buttonStyle(.plain)
+        .help(label)
+    }
+}
