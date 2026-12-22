@@ -8,7 +8,7 @@ A tiny (~600 KB), zero-dependency native macOS 13.0+ menu bar utility in Swift a
 
 ## Download & Install
 
-1. **[Direct Download: `Edge-Control.dmg` (v1.3.2, ~500 KB) →](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)**
+1. **[Direct Download: `Edge-Control.dmg` (v1.3.3, ~1.4 MB) →](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)**
 2. Open the `.dmg` and drag **Edge Control.app** into **Applications**.
 3. Launch **Edge Control** from Applications or Spotlight.
    > *First launch note (ad-hoc signed builds):* If macOS blocks opening, right-click **Edge Control.app → Open**, or run:

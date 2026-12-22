@@ -26,6 +26,9 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 
 cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$APP_BINARY"
 cp "$ROOT_DIR/Config/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+if [[ -f "$ROOT_DIR/Config/AppIcon.icns" ]]; then
+    cp "$ROOT_DIR/Config/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
 
 if [[ "$CONFIG" == "release" ]]; then
     strip -x "$APP_BUNDLE/Contents/MacOS/$APP_BINARY"
