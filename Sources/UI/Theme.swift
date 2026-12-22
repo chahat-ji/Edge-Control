@@ -179,7 +179,12 @@ struct VerticalGlassSlider: View {
                 .foregroundStyle(enabled ? topColor : .secondary)
         }
         .opacity(enabled ? 1 : 0.35)
-        .scaleEffect(active ? 1.05 : 1.0)
+        .scaleEffect(
+            x: (active && (clamped >= 0.999 || clamped <= 0.001)) ? 0.92 : (active ? 1.04 : 1.0),
+            y: (active && (clamped >= 0.999 || clamped <= 0.001)) ? 1.08 : (active ? 1.04 : 1.0),
+            anchor: clamped <= 0.001 ? .top : .bottom
+        )
+        .animation(.spring(response: 0.24, dampingFraction: 0.46), value: active && (clamped >= 0.999 || clamped <= 0.001))
         .animation(.easeOut(duration: 0.12), value: active)
     }
 }
@@ -313,10 +318,12 @@ struct InteractiveTrackpadMap: View {
                             .fixedSize()
                     }
                     .foregroundStyle(settings.topEnabled ? Color.white : Color.white.opacity(0.45))
+                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
                     .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity)
                     .frame(height: 22)
-                    .glassCard(cornerRadius: 999)
+                    .background(Capsule().fill(Color.black.opacity(0.40)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
 
                     Spacer(minLength: 4)
 
@@ -348,9 +355,11 @@ struct InteractiveTrackpadMap: View {
                         Spacer()
                     }
                     .foregroundStyle(settings.bottomEnabled ? Color.white : Color.white.opacity(0.45))
+                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
                     .frame(maxWidth: .infinity)
                     .frame(height: 22)
-                    .glassCard(cornerRadius: 999)
+                    .background(Capsule().fill(Color.black.opacity(0.40)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -391,6 +400,7 @@ struct InteractiveTrackpadMap: View {
             Text("\(Int(round(clamped * 100)))")
                 .font(.system(size: 9, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.75), radius: 2, y: 1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: 24)
@@ -425,6 +435,7 @@ struct InteractiveTrackpadMap: View {
             Image(systemName: icon)
                 .font(.system(size: 8.5, weight: .semibold))
                 .foregroundStyle(enabled ? topColor : .secondary)
+                .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
         }
         .opacity(enabled ? 1 : 0.35)
     }
@@ -432,16 +443,18 @@ struct InteractiveTrackpadMap: View {
     private func cornerBadge(for corner: TrackpadCorner) -> some View {
         let action = settings.action(for: corner)
         return RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-            .fill(scheme == .dark ? Color.white.opacity(action == .doNothing ? 0.05 : 0.11) : Color.black.opacity(0.06))
+            .fill(Color.black.opacity(action == .doNothing ? 0.32 : 0.48))
             .overlay(
                 RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                    .strokeBorder(scheme == .dark ? Color.white.opacity(action == .doNothing ? 0.14 : 0.28) : Color.black.opacity(0.12), lineWidth: 0.75)
+                    .strokeBorder(Color.white.opacity(action == .doNothing ? 0.20 : 0.36), lineWidth: 0.75)
             )
+            .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
             .frame(width: 22, height: 22)
             .overlay(
                 Image(systemName: action.symbolName)
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.45) : Color.white.opacity(0.94))
+                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.55) : Color.white)
+                    .shadow(color: .black.opacity(0.6), radius: 1.5, y: 1)
             )
     }
 }

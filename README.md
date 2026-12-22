@@ -8,13 +8,17 @@ A tiny (~600 KB), zero-dependency native macOS 13.0+ menu bar utility in Swift a
 
 ## Download & Install
 
-1. **[Direct Download: `Edge-Control.dmg` (v1.3.3, ~1.4 MB) →](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)**
-2. Open the `.dmg` and drag **Edge Control.app** into **Applications**.
-3. Launch **Edge Control** from Applications or Spotlight.
-   > *First launch note (ad-hoc signed builds):* If macOS blocks opening, right-click **Edge Control.app → Open**, or run:
-   > ```bash
-   > xattr -cr "/Applications/Edge Control.app"
-   > ```
+1. **[Direct Download: `Edge-Control.dmg` (v1.3.4, ~1.4 MB) →](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)**
+2. Open the `.dmg` and drag **Edge Control.app** into your **Applications** folder.
+3. **First launch (required once):** Because this app is ad-hoc signed (not notarized with a paid Apple Developer account), macOS will show a warning: *"Apple could not verify 'Edge Control' is free of malware..."*.
+   - Click **Done** *(do **not** click Move to Trash)*.
+   - Open **Terminal** (press `⌘ + Space`, type `Terminal`, press Enter), paste the two commands below, and press Enter:
+     ```bash
+     xattr -cr "/Applications/Edge Control.app"
+     open "/Applications/Edge Control.app"
+     ```
+   - *What this does:* `xattr -cr` removes the macOS download quarantine flag, and `open` launches the app. You only need to do this **once** after installing or updating.
+   - *(No-Terminal alternative: go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to **Edge Control**.)*
 4. *(Optional)* Grant **Accessibility** access in **System Settings → Privacy & Security → Accessibility** to enable cursor freeze while sliding, media keys, corner keyboard shortcuts, and the native macOS HUD. Direct volume, brightness, key light, and haptics already work without it.
 
 ## Features

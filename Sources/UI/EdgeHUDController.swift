@@ -14,6 +14,7 @@ private final class HUDModel: ObservableObject {
     @Published var value: Double = 0.5
     @Published var kind: HUDKind = .volume
     @Published var isVertical = true
+    @Published var bounceDirection: CGFloat = 0 // +1 = stretch up (100%), -1 = stretch down (0%)
 }
 
 /// Single reusable click-through floating NSPanel for the liquid-glass edge HUD.
@@ -34,6 +35,17 @@ public final class EdgeHUDController {
             self.model.value = max(0, min(1, value))
             self.model.kind = kind
             self.model.isVertical = vertical
+            if vertical && (value >= 0.999 || value <= 0.001) {
+                let dir: CGFloat = value >= 0.999 ? 1.0 : -1.0
+                withAnimation(.spring(response: 0.16, dampingFraction: 0.55)) {
+                    self.model.bounceDirection = dir
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.46)) {
+                        self?.model.bounceDirection = 0
+                    }
+                }
+            }
 
             let targetSize = vertical ? NSSize(width: 58, height: 196) : NSSize(width: 210, height: 62)
             let panel = self.ensurePanel(size: targetSize)
@@ -207,6 +219,11 @@ private struct EdgeHUDView: View {
         .overlay(
             RoundedRectangle(cornerRadius: model.isVertical ? 26 : 18, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.9)
+        )
+        .scaleEffect(
+            x: model.bounceDirection == 0 ? 1.0 : 0.93,
+            y: model.bounceDirection == 0 ? 1.0 : 1.09,
+            anchor: model.bounceDirection >= 0 ? .bottom : .top
         )
     }
 }

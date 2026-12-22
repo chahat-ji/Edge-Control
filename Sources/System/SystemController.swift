@@ -20,6 +20,9 @@ public final class SystemController {
     private var cachedBrightness: Double = 0.6
     private var cachedKeyLight: Double = 0.4
     private var hidConnect: io_connect_t = 0
+    private var brightnessTarget: Double = 0.6
+    private var brightnessRampToken: UInt64 = 0
+    private let brightnessQueue = DispatchQueue(label: "com.local.edgecontrol.brightness", qos: .userInteractive)
     private lazy var tickSoundData: Data = Self.generateTickWAV()
 
     private init() {
@@ -169,20 +172,47 @@ public final class SystemController {
 
     @discardableResult
     public func adjustBrightness(by delta: Double, postMediaKey: Bool) -> Double {
-        let next = max(0, min(1, readBrightness() + delta))
-        if let set = dsSetBrightness {
-            _ = set(CGMainDisplayID(), Float(next))
-            cachedBrightness = next
+        let base = dsSetBrightness != nil ? brightnessTarget : readBrightness()
+        let next = max(0, min(1, base + delta))
+        if dsSetBrightness != nil {
+            let start = cachedBrightness
+            brightnessTarget = next
+            smoothRampBrightness(from: start, to: next)
         } else {
             let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
             postSystemKey(key)
             cachedBrightness = next
+            brightnessTarget = next
         }
         if postMediaKey && dsSetBrightness != nil {
             let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
             postSystemKey(key)
         }
-        return cachedBrightness
+        return next
+    }
+
+    /// Smoothly eases DisplayServices luminance in the background (~110 ms, 11 micro-steps)
+    /// so brightness transitions glide smoothly even when sliding in discrete steps.
+    private func smoothRampBrightness(from start: Double, to target: Double) {
+        guard let set = dsSetBrightness else { return }
+        brightnessRampToken &+= 1
+        let token = brightnessRampToken
+        let steps = 11
+        let duration: TimeInterval = 0.11
+
+        cachedBrightness = target
+        brightnessQueue.async { [weak self] in
+            for i in 1...steps {
+                guard let self, self.brightnessRampToken == token else { return }
+                let t = Double(i) / Double(steps)
+                let eased = 1.0 - pow(1.0 - t, 2.2) // smooth ease-out
+                let value = start + (target - start) * eased
+                _ = set(CGMainDisplayID(), Float(max(0, min(1, value))))
+                if i < steps {
+                    Thread.sleep(forTimeInterval: duration / Double(steps))
+                }
+            }
+        }
     }
 
     // MARK: - Keyboard Backlight
