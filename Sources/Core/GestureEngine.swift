@@ -34,6 +34,7 @@ public final class GestureEngine {
     private var engagedSlide = false
     private var didSkipThisTouch = false
     private var didLockCursor = false
+    private var didHitLimitThisTouch = false
 
     // Double-tap tracking (corners + bottom media middle)
     private var lastCornerTap: (corner: TrackpadCorner, time: TimeInterval)?
@@ -249,6 +250,7 @@ public final class GestureEngine {
         deltaAccumulator = 0
         engagedSlide = false
         didSkipThisTouch = false
+        didHitLimitThisTouch = false
     }
 
     private func continueTouch(_ t: TouchSample) {
@@ -401,6 +403,7 @@ public final class GestureEngine {
         activeEdge = nil
         engagedSlide = false
         didSkipThisTouch = false
+        didHitLimitThisTouch = false
         deltaAccumulator = 0
 
         DispatchQueue.main.async {
@@ -438,12 +441,22 @@ public final class GestureEngine {
     }
 
     private func adjustControl(isVolume: Bool, up: Bool, precision: Float, edge: TrackpadEdge) {
-        let useNative = settings.hudStyle == .native && live.accessibilityGranted
+        let wantsNative = settings.hudStyle == .native && live.accessibilityGranted
         let delta = (up ? 1.0 : -1.0) * (1.0 / 16.0) * Double(precision)
 
         if isVolume {
-            let newLevel = system.adjustVolume(by: delta, postMediaKey: useNative)
-            fireFeedbackTick()
+            let prev = system.readVolume()
+            let newLevel = system.adjustVolume(by: delta, postMediaKey: wantsNative)
+            let hitLimit = abs(newLevel - prev) < 0.001 && (newLevel <= 0.001 || newLevel >= 0.999)
+            if hitLimit {
+                if !didHitLimitThisTouch {
+                    didHitLimitThisTouch = true
+                    system.performLimitHaptic()
+                }
+            } else {
+                didHitLimitThisTouch = false
+                fireFeedbackTick()
+            }
             let pct = Int(round(newLevel * 100))
             DispatchQueue.main.async {
                 self.live.volumeLevel = newLevel
@@ -451,29 +464,49 @@ public final class GestureEngine {
                 self.live.activeEdge = edge
                 self.live.activeStatusText = "Volume \(pct)%"
             }
-            if !useNative {
+            if !wantsNative {
                 hud.show(edge: edge, title: "Volume", symbol: newLevel <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill", value: newLevel, kind: .volume)
             }
         } else {
-            let newLevel = system.adjustBrightness(by: delta, postMediaKey: useNative)
-            fireFeedbackTick()
+            let prev = system.readBrightness()
+            let newLevel = system.adjustBrightness(by: delta, postMediaKey: wantsNative)
+            let hitLimit = abs(newLevel - prev) < 0.001 && (newLevel <= 0.001 || newLevel >= 0.999)
+            if hitLimit {
+                if !didHitLimitThisTouch {
+                    didHitLimitThisTouch = true
+                    system.performLimitHaptic()
+                }
+            } else {
+                didHitLimitThisTouch = false
+                fireFeedbackTick()
+            }
             let pct = Int(round(newLevel * 100))
             DispatchQueue.main.async {
                 self.live.brightnessLevel = newLevel
                 self.live.activeEdge = edge
                 self.live.activeStatusText = "Brightness \(pct)%"
             }
-            if !useNative {
+            if !wantsNative {
                 hud.show(edge: edge, title: "Brightness", symbol: "sun.max.fill", value: newLevel, kind: .brightness)
             }
         }
     }
 
     private func adjustKeyLight(up: Bool, precision: Float) {
-        let useNative = settings.hudStyle == .native && live.accessibilityGranted
+        let wantsNative = settings.hudStyle == .native && live.accessibilityGranted
         let delta = (up ? 1.0 : -1.0) * (1.0 / 16.0) * Double(precision)
-        let newLevel = system.adjustKeyLight(by: delta, postMediaKey: useNative)
-        fireFeedbackTick()
+        let prev = system.readKeyLight() ?? live.keyLightLevel
+        let newLevel = system.adjustKeyLight(by: delta, postMediaKey: wantsNative)
+        let hitLimit = abs(newLevel - prev) < 0.001 && (newLevel <= 0.001 || newLevel >= 0.999)
+        if hitLimit {
+            if !didHitLimitThisTouch {
+                didHitLimitThisTouch = true
+                system.performLimitHaptic()
+            }
+        } else {
+            didHitLimitThisTouch = false
+            fireFeedbackTick()
+        }
         let pct = Int(round(newLevel * 100))
 
         DispatchQueue.main.async {
@@ -481,7 +514,7 @@ public final class GestureEngine {
             self.live.activeEdge = .top
             self.live.activeStatusText = "Key light \(pct)%"
         }
-        if !useNative {
+        if !wantsNative {
             hud.show(edge: .top, title: "Key light", symbol: "light.max", value: newLevel, kind: .keyLight)
         }
     }

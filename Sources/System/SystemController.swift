@@ -115,13 +115,12 @@ public final class SystemController {
 
     @discardableResult
     public func adjustVolume(by delta: Double, postMediaKey: Bool) -> Double {
+        let next = max(0, min(1, readVolume() + delta))
+        setVolume(next)
         if postMediaKey {
             let key: Int32 = delta >= 0 ? NX_KEYTYPE_SOUND_UP : NX_KEYTYPE_SOUND_DOWN
             postSystemKey(key)
-            return max(0, min(1, readVolume() + delta))
         }
-        let next = max(0, min(1, readVolume() + delta))
-        setVolume(next)
         return next
     }
 
@@ -170,12 +169,6 @@ public final class SystemController {
 
     @discardableResult
     public func adjustBrightness(by delta: Double, postMediaKey: Bool) -> Double {
-        if postMediaKey {
-            let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
-            postSystemKey(key)
-            cachedBrightness = max(0, min(1, readBrightness() + delta))
-            return cachedBrightness
-        }
         let next = max(0, min(1, readBrightness() + delta))
         if let set = dsSetBrightness {
             _ = set(CGMainDisplayID(), Float(next))
@@ -184,6 +177,10 @@ public final class SystemController {
             let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
             postSystemKey(key)
             cachedBrightness = next
+        }
+        if postMediaKey && dsSetBrightness != nil {
+            let key: Int32 = delta >= 0 ? NX_KEYTYPE_BRIGHTNESS_UP : NX_KEYTYPE_BRIGHTNESS_DOWN
+            postSystemKey(key)
         }
         return cachedBrightness
     }
@@ -274,6 +271,16 @@ public final class SystemController {
         }
     }
 
+    /// Distinct soft boundary thud played once when Volume, Brightness, or Key Light reaches 0% or 100%.
+    public func performLimitHaptic() {
+        if MultitouchBridge.fireHaptic(actuationID: 15) {
+            return
+        }
+        DispatchQueue.main.async {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
+    }
+
     /// Plays a tiny synthesized 6 ms percussive click (zero bundled assets) modeled after iOS picker ticks.
     public func playTickSound(strength: HapticStrength) {
         let vol: Float
@@ -361,35 +368,12 @@ public final class SystemController {
         }
     }
 
-    // MARK: - Event Posting Helpers (IOHIDPostEvent for reliable native macOS HUD)
+    // MARK: - Event Posting Helpers (CGEvent tap + fallback)
 
     private func postSystemKey(_ key: Int32) {
         func send(down: Bool) {
             let state: Int32 = down ? 0xa00 : 0xb00
             let data1 = (key << 16) | state
-
-            if hidConnect != 0 {
-                var eventData = NXEventData()
-                eventData.compound.subType = Int16(NX_SUBTYPE_AUX_CONTROL_BUTTONS)
-                eventData.compound.misc.L.0 = data1
-                eventData.compound.misc.L.1 = -1
-
-                let loc = IOGPoint(x: 0, y: 0)
-                let res = IOHIDPostEvent(
-                    hidConnect,
-                    UInt32(NX_SYSDEFINED),
-                    loc,
-                    &eventData,
-                    UInt32(kNXEventDataVersion),
-                    UInt32(state),
-                    0
-                )
-                if res == KERN_SUCCESS {
-                    return
-                }
-            }
-
-            // Fallback: NSEvent / CGEvent
             let flags = NSEvent.ModifierFlags(rawValue: UInt(state))
             guard let ev = NSEvent.otherEvent(
                 with: .systemDefined,

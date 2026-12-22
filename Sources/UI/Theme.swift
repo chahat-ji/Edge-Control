@@ -291,8 +291,8 @@ struct InteractiveTrackpadMap: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(EdgeControlTheme.accent.opacity(0.32), lineWidth: 1.0)
 
-            // Same layout as Home trackpad card, with 25% thinner vertical sliders
-            HStack(spacing: 10) {
+            // Edge-flush vertical sliders + full-width top & bottom bars
+            HStack(spacing: 8) {
                 VerticalGlassSlider(
                     value: leftIsVolume ? live.volumeLevel : live.brightnessLevel,
                     icon: leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill",
@@ -305,16 +305,21 @@ struct InteractiveTrackpadMap: View {
                 .allowsHitTesting(false)
 
                 VStack(spacing: 6) {
-                    // Top Key light capsule
-                    HStack(spacing: 4) {
+                    // Full-width top Key light capsule
+                    HStack(spacing: 5) {
                         Image(systemName: "light.max")
                             .font(.system(size: 8.5, weight: .semibold))
                         Text("Key light")
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 9.5, weight: .medium))
+                        Spacer()
+                        Text("\(Int(round(live.keyLightLevel * 100)))%")
+                            .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(EdgeControlTheme.keyLight)
                     }
-                    .foregroundStyle(.white.opacity(settings.topEnabled ? 0.90 : 0.40))
-                    .padding(.horizontal, 9)
-                    .frame(height: 19)
+                    .foregroundStyle(.white.opacity(settings.topEnabled ? 0.92 : 0.40))
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 20)
                     .glassCard(cornerRadius: 999)
 
                     Spacer(minLength: 2)
@@ -337,16 +342,22 @@ struct InteractiveTrackpadMap: View {
 
                     Spacer(minLength: 2)
 
-                    // Bottom Media strip capsule
-                    HStack(spacing: 12) {
-                        Image(systemName: "backward.fill").font(.system(size: 7.5))
-                        Image(systemName: "play.fill").font(.system(size: 8))
-                        Image(systemName: "forward.fill").font(.system(size: 7.5))
+                    // Full-width bottom Media strip capsule
+                    HStack(spacing: 0) {
+                        Spacer()
+                        Image(systemName: "backward.fill").font(.system(size: 8))
+                        Spacer()
+                        Image(systemName: "play.fill").font(.system(size: 8.5))
+                        Spacer()
+                        Image(systemName: "forward.fill").font(.system(size: 8))
+                        Spacer()
                     }
-                    .foregroundStyle(.white.opacity(settings.bottomEnabled ? 0.90 : 0.40))
-                    .frame(width: 78, height: 19)
+                    .foregroundStyle(.white.opacity(settings.bottomEnabled ? 0.92 : 0.40))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 20)
                     .glassCard(cornerRadius: 999)
                 }
+                .frame(maxWidth: .infinity)
 
                 VerticalGlassSlider(
                     value: leftIsVolume ? live.brightnessLevel : live.volumeLevel,
@@ -359,18 +370,18 @@ struct InteractiveTrackpadMap: View {
                 .frame(width: 19)
                 .allowsHitTesting(false)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 28)
 
-            // Bright white corner icons pinned cleanly at all 4 corners
+            // Corner badges styled consistently with the glass sliders
             if settings.cornersEnabled {
                 GeometryReader { geo in
                     let w = geo.size.width
                     let h = geo.size.height
-                    cornerBadge(for: .topLeft, x: 16, y: 16)
-                    cornerBadge(for: .topRight, x: w - 16, y: 16)
-                    cornerBadge(for: .bottomLeft, x: 16, y: h - 16)
-                    cornerBadge(for: .bottomRight, x: w - 16, y: h - 16)
+                    cornerBadge(for: .topLeft, x: 17, y: 15)
+                    cornerBadge(for: .topRight, x: w - 17, y: 15)
+                    cornerBadge(for: .bottomLeft, x: 17, y: h - 15)
+                    cornerBadge(for: .bottomRight, x: w - 17, y: h - 15)
                 }
             }
         }
@@ -381,17 +392,17 @@ struct InteractiveTrackpadMap: View {
 
     private func cornerBadge(for corner: TrackpadCorner, x: CGFloat, y: CGFloat) -> some View {
         let action = settings.action(for: corner)
-        return Circle()
-            .fill(Color.black.opacity(0.45))
+        return RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(Color.white.opacity(action == .doNothing ? 0.06 : 0.14))
             .overlay(
-                Circle()
-                    .strokeBorder(Color.white.opacity(action == .doNothing ? 0.25 : 0.65), lineWidth: 0.9)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(Color.white.opacity(action == .doNothing ? 0.16 : 0.34), lineWidth: 0.8)
             )
-            .frame(width: 21, height: 21)
+            .frame(width: 22, height: 19)
             .overlay(
                 Image(systemName: action.symbolName)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.55) : Color.white)
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.45) : Color.white.opacity(0.95))
             )
             .position(x: x, y: y)
     }

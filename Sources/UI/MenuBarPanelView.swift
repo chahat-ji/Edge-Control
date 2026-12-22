@@ -6,6 +6,7 @@ struct MenuBarPanelView: View {
     @ObservedObject var live: LiveState
     @ObservedObject var updater: UpdateChecker
 
+    var isWindow: Bool = false
     var onRefreshPermissions: () -> Void
     var onRefreshLevels: () -> Void
     var onOpenLoginSettings: (Bool) -> Void
@@ -39,10 +40,13 @@ struct MenuBarPanelView: View {
                     )
                 }
             }
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
+            .padding(.top, isWindow ? 32 : 14)
         }
-        .frame(width: 336, height: 540)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .frame(width: 344)
+        .frame(minHeight: live.panelRoute == .settings ? 590 : 480)
+        .fixedSize(horizontal: false, vertical: live.panelRoute == .main)
         .onAppear {
             onRefreshLevels()
         }
@@ -54,24 +58,29 @@ struct MenuBarPanelView: View {
             if !live.accessibilityGranted && !settings.didSeePermissionIntro {
                 permissionIntroCard
             }
-            trackpadCard
-            quickTileGrid
-            VStack(spacing: 8) {
-                CapsuleSlider(
-                    icon: "waveform.path.ecg",
-                    title: "Sensitivity",
-                    valueText: String(format: "%.1f×", settings.sensitivity),
-                    value: $settings.sensitivity,
-                    range: 0.5...4.0
-                )
-                CapsuleSlider(
-                    icon: "arrow.left.and.right.to.line",
-                    title: "Edge width",
-                    valueText: "\(Int(round(settings.edgeWidthPercent)))%",
-                    value: $settings.edgeWidthPercent,
-                    range: 2...15
-                )
+            Group {
+                trackpadCard
+                quickTileGrid
+                VStack(spacing: 8) {
+                    CapsuleSlider(
+                        icon: "waveform.path.ecg",
+                        title: "Sensitivity",
+                        valueText: String(format: "%.1f×", settings.sensitivity),
+                        value: $settings.sensitivity,
+                        range: 0.5...4.0
+                    )
+                    CapsuleSlider(
+                        icon: "arrow.left.and.right.to.line",
+                        title: "Edge width",
+                        valueText: "\(Int(round(settings.edgeWidthPercent)))%",
+                        value: $settings.edgeWidthPercent,
+                        range: 2...15
+                    )
+                }
             }
+            .opacity(settings.isEnabled ? 1.0 : 0.42)
+            .allowsHitTesting(settings.isEnabled)
+            .animation(.easeInOut(duration: 0.18), value: settings.isEnabled)
             footer
         }
     }
@@ -118,21 +127,16 @@ struct MenuBarPanelView: View {
                 .font(.system(size: 15, weight: .bold))
             Spacer()
 
-            Button {
-                onRefreshPermissions()
-            } label: {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(!settings.isEnabled ? Color.gray : (live.accessibilityGranted ? Color.green : EdgeControlTheme.accent))
-                        .frame(width: 7, height: 7)
-                    Text(!settings.isEnabled ? "Paused" : (live.accessibilityGranted ? "Ready" : "Needs Access"))
-                        .font(.system(size: 10.5, weight: .semibold))
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .glassCard(cornerRadius: 999)
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(settings.isEnabled ? Color.green : Color.gray)
+                    .frame(width: 7, height: 7)
+                Text(settings.isEnabled ? "Ready" : "Paused")
+                    .font(.system(size: 10.5, weight: .semibold))
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .glassCard(cornerRadius: 999)
 
             Toggle("", isOn: $settings.isEnabled)
                 .labelsHidden()

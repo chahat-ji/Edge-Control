@@ -204,7 +204,7 @@ public final class AppSettings: ObservableObject {
     @AppStorage("topEnabled") public var topEnabled = true
     @AppStorage("bottomEnabled") public var bottomEnabled = true
 
-    @AppStorage("edgeWidthPercent") public var edgeWidthPercent = 8.0
+    @AppStorage("edgeWidthPercent") public var edgeWidthPercent = 6.0
     @AppStorage("sensitivity") public var sensitivity = 2.0
     @AppStorage("swapSides") public var swapSides = false
     @AppStorage("activeArea") public var activeAreaRaw = ActiveArea.whole.rawValue
@@ -213,13 +213,13 @@ public final class AppSettings: ObservableObject {
     // While sliding
     @AppStorage("holdPointer") public var holdPointer = true
     @AppStorage("fineControlEnabled") public var fineControlEnabled = true
-    @AppStorage("preciseSliding") public var preciseSliding = true
+    @AppStorage("preciseSliding") public var preciseSliding = false
     @AppStorage("hapticStrength") public var hapticStrengthRaw = HapticStrength.strong.rawValue
-    @AppStorage("tickSoundEnabled") public var tickSoundEnabled = false
+    @AppStorage("tickSoundEnabled") public var tickSoundEnabled = true
 
     // Palm & touch area
     @AppStorage("palmRejectionEnabled") public var palmRejectionEnabled = true
-    @AppStorage("palmSizeThreshold") public var palmSizeThreshold = 2.0
+    @AppStorage("palmSizeThreshold") public var palmSizeThreshold = 1.0
 
     // Media strip
     @AppStorage("slideToSeek") public var slideToSeek = false

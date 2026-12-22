@@ -13,7 +13,7 @@ enum EdgeControlMain {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let settings = AppSettings.shared
     private let live = LiveState.shared
     private let cursorLocker = CursorLocker()
@@ -102,8 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pop = NSPopover()
         pop.behavior = .transient
         pop.animates = true
-        pop.contentSize = NSSize(width: 336, height: 540)
-        pop.contentViewController = NSHostingController(rootView: makePanelView())
+        pop.contentViewController = NSHostingController(rootView: makePanelView(isWindow: false))
         popover = pop
     }
 
@@ -129,7 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: - Draggable Normal-Level Control Window
+    // MARK: - Standard Draggable, Minimizable, Background-Capable Control Window
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // Hide window instead of quitting so Edge Control keeps running in background
+        sender.orderOut(nil)
+        return false
+    }
 
     func showControlWindow() {
         popover?.performClose(nil)
@@ -138,44 +143,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if let window = controlWindow {
             window.level = .normal
+            window.deminiaturize(nil)
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 336, height: 540),
+            contentRect: NSRect(x: 0, y: 0, width: 350, height: 590),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "Edge Control"
-        window.titleVisibility = .hidden
+        window.titleVisibility = .visible
         window.titlebarAppearsTransparent = true
         window.level = .normal
-        window.isOpaque = false
-        window.backgroundColor = .clear
+        window.isOpaque = true
+        window.backgroundColor = NSColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1.0)
         window.hasShadow = true
+        window.isMovable = true
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.center()
 
-        let host = NSHostingView(rootView: makePanelView())
-        host.wantsLayer = true
-        host.layer?.cornerRadius = 22
-        host.layer?.masksToBounds = true
-        window.contentView = host
+        window.contentViewController = NSHostingController(rootView: makePanelView(isWindow: true))
         controlWindow = window
 
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func makePanelView() -> some View {
+    private func makePanelView(isWindow: Bool) -> some View {
         MenuBarPanelView(
             settings: settings,
             live: live,
             updater: updater,
+            isWindow: isWindow,
             onRefreshPermissions: { [weak self] in self?.openAccessibilitySettings() },
             onRefreshLevels: { [weak self] in self?.refreshLevels() },
             onOpenLoginSettings: { [weak self] in self?.setOpenAtLogin($0) }

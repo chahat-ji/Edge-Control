@@ -237,6 +237,18 @@ struct SettingsView: View {
                             .padding(.vertical, 9)
                         }
                         .glassCard(cornerRadius: 14)
+
+                        // Developer credits footer
+                        VStack(spacing: 4) {
+                            Text("Made in India · Developer: Chahat")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Link("GitHub — chahat-ji/Edge-Control", destination: URL(string: "https://github.com/chahat-ji/Edge-Control")!)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(EdgeControlTheme.accent)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
                     }
                     .padding(.top, 10)
                     .padding(.bottom, 8)
