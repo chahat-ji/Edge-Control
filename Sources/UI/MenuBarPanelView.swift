@@ -45,8 +45,11 @@ struct MenuBarPanelView: View {
             .padding(.top, isWindow ? 32 : 14)
         }
         .frame(width: 344)
-        .frame(minHeight: live.panelRoute == .settings ? 590 : 480)
-        .fixedSize(horizontal: false, vertical: live.panelRoute == .main)
+        .frame(
+            minHeight: live.panelRoute == .settings ? 590 : 480,
+            maxHeight: max(480, min(660, (NSScreen.main?.visibleFrame.height ?? 800) - 32)),
+            alignment: .top
+        )
         .onAppear {
             onRefreshLevels()
         }

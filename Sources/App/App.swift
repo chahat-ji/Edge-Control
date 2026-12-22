@@ -103,7 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let pop = NSPopover()
         pop.behavior = .transient
         pop.animates = true
-        pop.contentViewController = NSHostingController(rootView: makePanelView(isWindow: false))
+        let hosting = NSHostingController(rootView: makePanelView(isWindow: false))
+        if #available(macOS 13.0, *) {
+            hosting.sizingOptions = .preferredContentSize
+        }
+        pop.contentViewController = hosting
         popover = pop
     }
 
@@ -125,7 +129,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             checkAccessibility(prompt: false)
             refreshLevels()
             pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            clampPopoverToScreen()
+            DispatchQueue.main.async { [weak self] in
+                self?.clampPopoverToScreen()
+            }
             NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    private func clampPopoverToScreen() {
+        guard let popWindow = popover?.contentViewController?.view.window,
+              let screen = statusItem?.button?.window?.screen ?? popWindow.screen ?? NSScreen.main else {
+            return
+        }
+        let visible = screen.visibleFrame
+        var frame = popWindow.frame
+        let maxHeight = visible.height - 16
+        if frame.height > maxHeight {
+            frame.size.height = maxHeight
+        }
+        if frame.maxY > visible.maxY {
+            frame.origin.y = visible.maxY - frame.height
+        }
+        if frame.minY < visible.minY {
+            frame.origin.y = visible.minY
+        }
+        if frame.maxX > visible.maxX {
+            frame.origin.x = visible.maxX - frame.width
+        }
+        if frame.minX < visible.minX {
+            frame.origin.x = visible.minX
+        }
+        if frame != popWindow.frame {
+            popWindow.setFrame(frame, display: true, animate: false)
+        }
+    }
+
+    private func clampWindowToScreen(_ window: NSWindow) {
+        guard let screen = window.screen ?? NSScreen.main else { return }
+        let visible = screen.visibleFrame
+        var frame = window.frame
+        if frame.height > visible.height - 24 {
+            frame.size.height = visible.height - 24
+        }
+        if frame.maxY > visible.maxY {
+            frame.origin.y = visible.maxY - frame.height
+        }
+        if frame.minY < visible.minY {
+            frame.origin.y = visible.minY
+        }
+        if frame != window.frame {
+            window.setFrame(frame, display: true, animate: false)
         }
     }
 
@@ -145,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let window = controlWindow {
             window.level = .normal
             window.deminiaturize(nil)
+            clampWindowToScreen(window)
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -167,9 +222,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.center()
 
-        window.contentViewController = NSHostingController(rootView: makePanelView(isWindow: true))
+        let hosting = NSHostingController(rootView: makePanelView(isWindow: true))
+        if #available(macOS 13.0, *) {
+            hosting.sizingOptions = .preferredContentSize
+        }
+        window.contentViewController = hosting
+        window.layoutIfNeeded()
+        window.center()
+        clampWindowToScreen(window)
         controlWindow = window
 
         window.makeKeyAndOrderFront(nil)
