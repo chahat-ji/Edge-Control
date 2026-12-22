@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Original Edge Control palette: Electric Indigo, Sky Blue, Mint Emerald, and Soft Lavender.
+/// Edge Control palette: Sky/Electric Blue accent, Brightness Blue, Mint Emerald Volume, Soft Ice Key Light.
 enum EdgeControlTheme {
-    static let accent = Color(red: 0.43, green: 0.39, blue: 1.00)            // Electric Indigo #6E63FF
+    static let accent = Color(red: 0.258, green: 0.706, blue: 1.00)           // Sky Electric Blue #42B4FF
     static let brightnessTop = Color(red: 0.36, green: 0.78, blue: 1.00)     // Sky Blue #5CC8FF
     static let brightnessBottom = Color(red: 0.18, green: 0.49, blue: 0.96)  // Cobalt #2F7CF6
     static let volumeTop = Color(red: 0.20, green: 0.83, blue: 0.60)         // Mint Emerald #34D399
     static let volumeBottom = Color(red: 0.02, green: 0.59, blue: 0.41)      // Deep Emerald #059669
-    static let keyLight = Color(red: 0.77, green: 0.71, blue: 0.99)          // Soft Lavender #C4B5FD
+    static let keyLight = Color(red: 0.72, green: 0.88, blue: 1.00)          // Soft Ice Blue #B8E0FF
 
     static let obsidian = Color(red: 0.06, green: 0.07, blue: 0.10)
     static let cardDark = Color.white.opacity(0.075)
@@ -50,7 +50,7 @@ struct RibbonsBackdrop: View {
 
             RadialGradient(
                 colors: [
-                    Color(red: 0.25, green: 0.22, blue: 0.62).opacity(scheme == .dark ? 0.55 : 0.22),
+                    Color(red: 0.10, green: 0.32, blue: 0.58).opacity(scheme == .dark ? 0.52 : 0.22),
                     .clear
                 ],
                 center: .topLeading,
@@ -246,10 +246,10 @@ struct CapsuleSlider: View {
 }
 
 /// Unified trackpad preview shown in Settings:
-/// - Matches the Home trackpad card with 25% thinner vertical sliders (19 pt).
-/// - Continuous seamless inner glowing border around ALL 4 edges (zero corner breaks, uniform width).
-/// - Bright white corner shortcut icons.
-/// - Centered palm/touch-size indicator circle that scales with Max touch size.
+/// - Exact same frosted glass fill as Home (no harsh black background).
+/// - Slimmer, evenly margined sliders on all 4 edges with non-overflowing 0-100 readouts.
+/// - Matching glass corner icons in all 4 corners.
+/// - Continuous seamless blue inner edge glow scaling from 2% to 15% width.
 struct InteractiveTrackpadMap: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var live: LiveState
@@ -257,55 +257,63 @@ struct InteractiveTrackpadMap: View {
 
     var body: some View {
         let edgeFrac = max(0.02, min(0.15, settings.edgeWidthPercent / 100.0))
-        let glowStroke = CGFloat(6 + edgeFrac * 155) // uniform seamless glow width (2% -> ~9 pt, 15% -> ~29 pt)
+        let glowStroke = CGFloat(5 + edgeFrac * 135)
         let leftIsVolume = settings.swapSides
 
         let normPalm = max(0, min(1, (settings.palmSizeThreshold - 0.8) / (3.5 - 0.8)))
-        let palmDiameter: CGFloat = 18 + CGFloat(normPalm) * 42
+        let palmDiameter: CGFloat = 18 + CGFloat(normPalm) * 38
 
         ZStack {
-            // Base glass trackpad surface
+            // Same frosted glass fill as the Home trackpad card
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(scheme == .dark ? Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.90) : Color.black.opacity(0.14))
+                .fill(scheme == .dark ? EdgeControlTheme.cardDark : EdgeControlTheme.cardLight)
 
-            // SINGLE CONTINUOUS INNER GLOW (zero corner breakage, uniform width on all 4 edges)
+            // Continuous seamless inner glow around all 4 edges (zero corner breakage)
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(
                     AngularGradient(
                         gradient: Gradient(colors: [
-                            EdgeControlTheme.accent.opacity(0.82),
-                            (leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop).opacity(0.70),
-                            EdgeControlTheme.accent.opacity(0.82),
-                            (leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop).opacity(0.70),
-                            EdgeControlTheme.accent.opacity(0.82)
+                            EdgeControlTheme.accent.opacity(0.85),
+                            (leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop).opacity(0.65),
+                            EdgeControlTheme.accent.opacity(0.85),
+                            (leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop).opacity(0.65),
+                            EdgeControlTheme.accent.opacity(0.85)
                         ]),
                         center: .center
                     ),
                     lineWidth: glowStroke
                 )
-                .blur(radius: max(4, glowStroke * 0.42))
-                .opacity(0.65)
+                .blur(radius: max(4, glowStroke * 0.45))
+                .opacity(0.55)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-            // Crisp continuous inner edge ring
+            // Crisp outer hairline border
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(EdgeControlTheme.accent.opacity(0.32), lineWidth: 1.0)
+                .strokeBorder(scheme == .dark ? EdgeControlTheme.strokeDark : EdgeControlTheme.strokeLight, lineWidth: 0.9)
 
-            // Edge-flush vertical sliders + full-width top & bottom bars
-            HStack(spacing: 8) {
-                VerticalGlassSlider(
-                    value: leftIsVolume ? live.volumeLevel : live.brightnessLevel,
-                    icon: leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill",
-                    topColor: leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop,
-                    bottomColor: leftIsVolume ? EdgeControlTheme.volumeBottom : EdgeControlTheme.brightnessBottom,
-                    enabled: settings.leftEnabled,
-                    active: live.activeEdge == .left
-                ) { _ in }
-                .frame(width: 19)
-                .allowsHitTesting(false)
+            // Uniform 10 pt margin layout matching Home, with slimmer bars & corner icons
+            HStack(alignment: .center, spacing: 8) {
+                // Left column: Top-Left corner + Left vertical slider + Bottom-Left corner
+                VStack(spacing: 4) {
+                    if settings.cornersEnabled {
+                        cornerBadge(for: .topLeft)
+                    }
+                    compactVerticalSlider(
+                        value: leftIsVolume ? live.volumeLevel : live.brightnessLevel,
+                        icon: leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill",
+                        topColor: leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop,
+                        bottomColor: leftIsVolume ? EdgeControlTheme.volumeBottom : EdgeControlTheme.brightnessBottom,
+                        enabled: settings.leftEnabled
+                    )
+                    if settings.cornersEnabled {
+                        cornerBadge(for: .bottomLeft)
+                    }
+                }
+                .frame(width: 24)
 
-                VStack(spacing: 6) {
-                    // Full-width top Key light capsule
+                // Center column: Top Key Light bar + palm circle + Bottom Media bar
+                VStack(spacing: 0) {
+                    // Slimmer top Key Light bar aligned with outer margin
                     HStack(spacing: 5) {
                         Image(systemName: "light.max")
                             .font(.system(size: 8.5, weight: .semibold))
@@ -314,35 +322,36 @@ struct InteractiveTrackpadMap: View {
                         Spacer()
                         Text("\(Int(round(live.keyLightLevel * 100)))%")
                             .font(.system(size: 8.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(EdgeControlTheme.keyLight)
+                            .foregroundStyle(EdgeControlTheme.accent)
+                            .lineLimit(1)
+                            .fixedSize()
                     }
-                    .foregroundStyle(.white.opacity(settings.topEnabled ? 0.92 : 0.40))
+                    .foregroundStyle(.primary.opacity(settings.topEnabled ? 0.92 : 0.40))
                     .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 20)
+                    .frame(height: 22)
                     .glassCard(cornerRadius: 999)
 
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 4)
 
-                    // Centered touch-size threshold circle
                     if settings.palmRejectionEnabled {
                         Circle()
-                            .fill(EdgeControlTheme.accent.opacity(0.18))
+                            .fill(EdgeControlTheme.accent.opacity(0.16))
                             .overlay(
                                 Circle()
-                                    .strokeBorder(Color.white.opacity(0.80), style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
+                                    .strokeBorder(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1.0, dash: [3, 2]))
                             )
                             .frame(width: palmDiameter, height: palmDiameter)
                             .animation(.easeOut(duration: 0.14), value: palmDiameter)
                     } else {
                         Text("\(Int(round(settings.edgeWidthPercent)))% · \(settings.activeArea.label)")
                             .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.88))
+                            .foregroundStyle(.secondary)
                     }
 
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 4)
 
-                    // Full-width bottom Media strip capsule
+                    // Slimmer bottom Media bar aligned with outer margin
                     HStack(spacing: 0) {
                         Spacer()
                         Image(systemName: "backward.fill").font(.system(size: 8))
@@ -352,59 +361,102 @@ struct InteractiveTrackpadMap: View {
                         Image(systemName: "forward.fill").font(.system(size: 8))
                         Spacer()
                     }
-                    .foregroundStyle(.white.opacity(settings.bottomEnabled ? 0.92 : 0.40))
+                    .foregroundStyle(.primary.opacity(settings.bottomEnabled ? 0.92 : 0.40))
                     .frame(maxWidth: .infinity)
-                    .frame(height: 20)
+                    .frame(height: 22)
                     .glassCard(cornerRadius: 999)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                VerticalGlassSlider(
-                    value: leftIsVolume ? live.brightnessLevel : live.volumeLevel,
-                    icon: leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill",
-                    topColor: leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop,
-                    bottomColor: leftIsVolume ? EdgeControlTheme.brightnessBottom : EdgeControlTheme.volumeBottom,
-                    enabled: settings.rightEnabled,
-                    active: live.activeEdge == .right
-                ) { _ in }
-                .frame(width: 19)
-                .allowsHitTesting(false)
-            }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 28)
-
-            // Corner badges styled consistently with the glass sliders
-            if settings.cornersEnabled {
-                GeometryReader { geo in
-                    let w = geo.size.width
-                    let h = geo.size.height
-                    cornerBadge(for: .topLeft, x: 17, y: 15)
-                    cornerBadge(for: .topRight, x: w - 17, y: 15)
-                    cornerBadge(for: .bottomLeft, x: 17, y: h - 15)
-                    cornerBadge(for: .bottomRight, x: w - 17, y: h - 15)
+                // Right column: Top-Right corner + Right vertical slider + Bottom-Right corner
+                VStack(spacing: 4) {
+                    if settings.cornersEnabled {
+                        cornerBadge(for: .topRight)
+                    }
+                    compactVerticalSlider(
+                        value: leftIsVolume ? live.brightnessLevel : live.volumeLevel,
+                        icon: leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill",
+                        topColor: leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop,
+                        bottomColor: leftIsVolume ? EdgeControlTheme.brightnessBottom : EdgeControlTheme.volumeBottom,
+                        enabled: settings.rightEnabled
+                    )
+                    if settings.cornersEnabled {
+                        cornerBadge(for: .bottomRight)
+                    }
                 }
+                .frame(width: 24)
             }
+            .padding(10)
         }
         .aspectRatio(5.0 / 3.0, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private func cornerBadge(for corner: TrackpadCorner, x: CGFloat, y: CGFloat) -> some View {
+    private func compactVerticalSlider(
+        value: Double,
+        icon: String,
+        topColor: Color,
+        bottomColor: Color,
+        enabled: Bool
+    ) -> some View {
+        let clamped = max(0, min(1, value))
+        return VStack(spacing: 3) {
+            Text("\(Int(round(clamped * 100)))")
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 24)
+
+            GeometryReader { geo in
+                let h = max(1, geo.size.height)
+                let fillH = max(8, h * clamped)
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07))
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [topColor, bottomColor],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(height: fillH)
+                        .overlay(alignment: .top) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.92))
+                                .frame(width: 8, height: 2)
+                                .padding(.top, 3)
+                        }
+                    Capsule()
+                        .strokeBorder(scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10), lineWidth: 0.6)
+                }
+            }
+            .frame(width: 17)
+
+            Image(systemName: icon)
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(enabled ? topColor : .secondary)
+        }
+        .opacity(enabled ? 1 : 0.35)
+    }
+
+    private func cornerBadge(for corner: TrackpadCorner) -> some View {
         let action = settings.action(for: corner)
-        return RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .fill(Color.white.opacity(action == .doNothing ? 0.06 : 0.14))
+        return RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+            .fill(scheme == .dark ? Color.white.opacity(action == .doNothing ? 0.05 : 0.11) : Color.black.opacity(0.06))
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(Color.white.opacity(action == .doNothing ? 0.16 : 0.34), lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                    .strokeBorder(scheme == .dark ? Color.white.opacity(action == .doNothing ? 0.14 : 0.28) : Color.black.opacity(0.12), lineWidth: 0.75)
             )
-            .frame(width: 22, height: 19)
+            .frame(width: 22, height: 22)
             .overlay(
                 Image(systemName: action.symbolName)
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.45) : Color.white.opacity(0.95))
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.45) : Color.white.opacity(0.94))
             )
-            .position(x: x, y: y)
     }
 }
 
