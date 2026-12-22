@@ -2,14 +2,13 @@
 
 A tiny (~600 KB), zero-dependency native macOS 13.0+ menu bar utility in Swift and SwiftUI that turns your MacBook trackpad edges and corners into tactile controls for volume, brightness, keyboard backlight, media playback, and custom shortcuts.
 
-[![Download DMG](https://img.shields.io/badge/Download-Edge--Control--v1.3.1.dmg-42B4FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/Edge-Control/releases/latest)
-[![Platform](https://img.shields.io/badge/macOS-13.0%2B-black)](https://github.com/chahat-ji/Edge-Control/releases/latest)
+[![Download DMG](https://img.shields.io/badge/Download-Edge--Control.dmg-42B4FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)
+[![Platform](https://img.shields.io/badge/macOS-13.0%2B-black)](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Download & Install
 
-1. **[Download Latest Release (`Edge-Control.dmg`) →](https://github.com/chahat-ji/Edge-Control/releases/latest)**
-   - Direct asset link (v1.3.1): [Edge-Control-v1.3.1.dmg](https://github.com/chahat-ji/Edge-Control/releases/download/v1.3.1/Edge-Control-v1.3.1.dmg)
+1. **[Direct Download: `Edge-Control.dmg` (v1.3.2, ~500 KB) →](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)**
 2. Open the `.dmg` and drag **Edge Control.app** into **Applications**.
 3. Launch **Edge Control** from Applications or Spotlight.
    > *First launch note (ad-hoc signed builds):* If macOS blocks opening, right-click **Edge Control.app → Open**, or run:

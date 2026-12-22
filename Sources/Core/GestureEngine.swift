@@ -354,7 +354,18 @@ public final class GestureEngine {
                     if action != .doNothing {
                         system.executeCornerAction(action)
                         fireFeedbackTick()
-                        notifyHUD(edge: nil, label: action.label, value: 1.0)
+                        if action == .mute {
+                            let muted = system.readMuted()
+                            let label = muted ? "Muted" : "Unmuted"
+                            let symbol = muted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+                            DispatchQueue.main.async {
+                                self.live.isMuted = muted
+                                self.live.activeStatusText = label
+                            }
+                            hud.show(edge: .top, title: label, symbol: symbol, value: muted ? 0.0 : self.system.readVolume(), kind: .media)
+                        } else {
+                            notifyHUD(edge: nil, label: action.label, value: 1.0)
+                        }
                     }
                 } else {
                     lastCornerTap = (corner, now)

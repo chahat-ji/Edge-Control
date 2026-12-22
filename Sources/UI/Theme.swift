@@ -208,27 +208,22 @@ struct CapsuleSlider: View {
                 Capsule()
                     .fill(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
                 Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [EdgeControlTheme.accent.opacity(0.42), EdgeControlTheme.accent.opacity(0.22)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                    .fill(EdgeControlTheme.accent)
                     .frame(width: fillW)
                 Capsule()
-                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10), lineWidth: 0.8)
+                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.10), lineWidth: 0.8)
 
                 HStack(spacing: 10) {
                     Image(systemName: icon)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(EdgeControlTheme.accent)
+                        .foregroundStyle(.white)
                     Text(title)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
                     Spacer()
                     Text(valueText)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.95))
                 }
                 .padding(.horizontal, 13)
             }
@@ -268,23 +263,14 @@ struct InteractiveTrackpadMap: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(scheme == .dark ? EdgeControlTheme.cardDark : EdgeControlTheme.cardLight)
 
-            // Continuous seamless inner glow around all 4 edges (zero corner breakage)
+            // Continuous seamless bright blue inner glow around all 4 edges
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(
-                    AngularGradient(
-                        gradient: Gradient(colors: [
-                            EdgeControlTheme.accent.opacity(0.85),
-                            (leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop).opacity(0.65),
-                            EdgeControlTheme.accent.opacity(0.85),
-                            (leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop).opacity(0.65),
-                            EdgeControlTheme.accent.opacity(0.85)
-                        ]),
-                        center: .center
-                    ),
+                    EdgeControlTheme.accent.opacity(0.95),
                     lineWidth: glowStroke
                 )
-                .blur(radius: max(4, glowStroke * 0.45))
-                .opacity(0.55)
+                .blur(radius: max(5, glowStroke * 0.45))
+                .opacity(0.88)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
             // Crisp outer hairline border
@@ -321,12 +307,12 @@ struct InteractiveTrackpadMap: View {
                             .font(.system(size: 9.5, weight: .medium))
                         Spacer()
                         Text("\(Int(round(live.keyLightLevel * 100)))%")
-                            .font(.system(size: 8.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(EdgeControlTheme.accent)
+                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
                             .fixedSize()
                     }
-                    .foregroundStyle(.primary.opacity(settings.topEnabled ? 0.92 : 0.40))
+                    .foregroundStyle(settings.topEnabled ? Color.white : Color.white.opacity(0.45))
                     .padding(.horizontal, 10)
                     .frame(maxWidth: .infinity)
                     .frame(height: 22)
@@ -361,7 +347,7 @@ struct InteractiveTrackpadMap: View {
                         Image(systemName: "forward.fill").font(.system(size: 8))
                         Spacer()
                     }
-                    .foregroundStyle(.primary.opacity(settings.bottomEnabled ? 0.92 : 0.40))
+                    .foregroundStyle(settings.bottomEnabled ? Color.white : Color.white.opacity(0.45))
                     .frame(maxWidth: .infinity)
                     .frame(height: 22)
                     .glassCard(cornerRadius: 999)
@@ -404,7 +390,7 @@ struct InteractiveTrackpadMap: View {
         return VStack(spacing: 3) {
             Text("\(Int(round(clamped * 100)))")
                 .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: 24)
