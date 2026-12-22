@@ -204,7 +204,7 @@ public final class AppSettings: ObservableObject {
     @AppStorage("topEnabled") public var topEnabled = true
     @AppStorage("bottomEnabled") public var bottomEnabled = true
 
-    @AppStorage("edgeWidthPercent") public var edgeWidthPercent = 12.0
+    @AppStorage("edgeWidthPercent") public var edgeWidthPercent = 8.0
     @AppStorage("sensitivity") public var sensitivity = 2.0
     @AppStorage("swapSides") public var swapSides = false
     @AppStorage("activeArea") public var activeAreaRaw = ActiveArea.whole.rawValue
@@ -215,10 +215,11 @@ public final class AppSettings: ObservableObject {
     @AppStorage("fineControlEnabled") public var fineControlEnabled = true
     @AppStorage("preciseSliding") public var preciseSliding = true
     @AppStorage("hapticStrength") public var hapticStrengthRaw = HapticStrength.medium.rawValue
+    @AppStorage("tickSoundEnabled") public var tickSoundEnabled = true
 
     // Palm & touch area
     @AppStorage("palmRejectionEnabled") public var palmRejectionEnabled = true
-    @AppStorage("palmSizeThreshold") public var palmSizeThreshold = 2.6
+    @AppStorage("palmSizeThreshold") public var palmSizeThreshold = 2.0
 
     // Media strip
     @AppStorage("slideToSeek") public var slideToSeek = false
@@ -232,11 +233,12 @@ public final class AppSettings: ObservableObject {
     @AppStorage("cornerBottomRight") public var cornerBottomRightRaw = CornerAction.playPause.rawValue
 
     // HUD & Appearance
-    @AppStorage("hudStyle") public var hudStyleRaw = HUDStyle.liquidGlass.rawValue
+    @AppStorage("hudStyle") public var hudStyleRaw = HUDStyle.native.rawValue
     @AppStorage("appearanceMode") public var appearanceModeRaw = AppearanceMode.dark.rawValue
     @AppStorage("backdropStyle") public var backdropStyleRaw = BackdropStyle.ribbons.rawValue
 
     // General & Updater
+    @AppStorage("showMenuBarIcon") public var showMenuBarIcon = true
     @AppStorage("openAtLogin") public var openAtLogin = false
     @AppStorage("autoCheckUpdates") public var autoCheckUpdates = true
     @AppStorage("updateRepoSlug") public var updateRepoSlug = "chahat-ji/Edge-Control"
@@ -321,11 +323,6 @@ public final class LiveState: ObservableObject {
     @Published public var activeEdge: TrackpadEdge?
     @Published public var activeStatusText = "Slide an edge"
     @Published public var connectedTrackpadCount = 0
-
-    // Live trackpad preview pointer (updated only while preview is visible)
-    public var previewActive = false
-    @Published public var touchX: Double?
-    @Published public var touchY: Double?
 
     public init() {}
 }

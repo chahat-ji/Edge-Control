@@ -9,7 +9,7 @@ struct EdgeControlApp: App {
     @StateObject private var live = LiveState.shared
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: $settings.showMenuBarIcon) {
             MenuBarPanelView(
                 settings: settings,
                 live: live,
@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .preferredColorScheme(settings.appearanceMode.colorScheme)
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 332, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: 336, height: 540),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -98,9 +98,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = "Edge Control"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = true
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.center()
-        window.contentView = NSHostingView(rootView: content)
+        let host = NSHostingView(rootView: content)
+        host.wantsLayer = true
+        host.layer?.cornerRadius = 22
+        host.layer?.masksToBounds = true
+        window.contentView = host
         controlWindow = window
 
         NSApp.activate(ignoringOtherApps: true)

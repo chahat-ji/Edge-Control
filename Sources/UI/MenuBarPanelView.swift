@@ -41,7 +41,8 @@ struct MenuBarPanelView: View {
             }
             .padding(14)
         }
-        .frame(width: 332, height: 500)
+        .frame(width: 336, height: 540)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onAppear {
             onRefreshLevels()
         }
@@ -65,7 +66,7 @@ struct MenuBarPanelView: View {
                     title: "Edge width",
                     valueText: "\(Int(round(settings.edgeWidthPercent)))%",
                     value: $settings.edgeWidthPercent,
-                    range: 5...15
+                    range: 2...15
                 )
             }
             footer

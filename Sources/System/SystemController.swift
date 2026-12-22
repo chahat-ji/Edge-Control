@@ -17,6 +17,7 @@ public final class SystemController {
     private var kbClient: NSObject?
     private var cachedBrightness: Double = 0.6
     private var cachedKeyLight: Double = 0.4
+    private lazy var tickSoundData: Data = Self.generateTickWAV()
 
     private init() {
         loadDisplayServices()
@@ -222,26 +223,21 @@ public final class SystemController {
         postSystemKey(forward ? NX_KEYTYPE_FAST : NX_KEYTYPE_REWIND)
     }
 
-    // MARK: - Haptics
+    // MARK: - Haptics & iOS-Style Rolling Tick Sound
 
     public func performHaptic(_ strength: HapticStrength) {
         guard strength != .off else { return }
 
-        // Primary: direct hardware Force Touch actuator (works reliably even in background menu bar apps)
+        // Single clean hardware Force Touch pulse per rate-limited tick (no overlap)
         let actuationID: Int32
         switch strength {
         case .off: return
         case .light: actuationID = 1
         case .medium: actuationID = 3
-        case .strong: actuationID = 4
+        case .strong: actuationID = 6
         }
 
         if MultitouchBridge.fireHaptic(actuationID: actuationID) {
-            if strength == .strong {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.022) {
-                    _ = MultitouchBridge.fireHaptic(actuationID: 3)
-                }
-            }
             return
         }
 
@@ -252,13 +248,67 @@ public final class SystemController {
             case .off: break
             case .light: performer.perform(.alignment, performanceTime: .now)
             case .medium: performer.perform(.generic, performanceTime: .now)
-            case .strong:
-                performer.perform(.levelChange, performanceTime: .now)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.018) {
-                    performer.perform(.generic, performanceTime: .now)
-                }
+            case .strong: performer.perform(.levelChange, performanceTime: .now)
             }
         }
+    }
+
+    /// Plays a tiny synthesized 6 ms percussive click (zero bundled assets) modeled after iOS picker ticks.
+    public func playTickSound(strength: HapticStrength) {
+        let vol: Float
+        switch strength {
+        case .off: vol = 0.14
+        case .light: vol = 0.12
+        case .medium: vol = 0.18
+        case .strong: vol = 0.24
+        }
+        DispatchQueue.main.async { [tickSoundData] in
+            if let s = NSSound(data: tickSoundData) {
+                s.volume = vol
+                s.play()
+            }
+        }
+    }
+
+    /// Synthesizes a 6 ms 16-bit mono PCM WAV click in memory once (~570 bytes).
+    private static func generateTickWAV() -> Data {
+        let sampleRate = 44100
+        let sampleCount = 264 // ~6 ms
+        var samples = [Int16](repeating: 0, count: sampleCount)
+        for i in 0..<sampleCount {
+            let t = Double(i) / Double(sampleRate)
+            let env = exp(-t * 950.0)
+            let wave = sin(2.0 * .pi * 1650.0 * t) * 0.65 + sin(2.0 * .pi * 3100.0 * t) * 0.35
+            samples[i] = Int16(max(-1.0, min(1.0, wave * env)) * 18000.0)
+        }
+
+        let dataSize = UInt32(sampleCount * 2)
+        var wav = Data()
+        wav.append(contentsOf: "RIFF".utf8)
+        var chunkSize = 36 + dataSize
+        wav.append(Data(bytes: &chunkSize, count: 4))
+        wav.append(contentsOf: "WAVEfmt ".utf8)
+        var subchunk1: UInt32 = 16
+        var audioFormat: UInt16 = 1
+        var numChannels: UInt16 = 1
+        var sr = UInt32(sampleRate)
+        var byteRate = UInt32(sampleRate * 2)
+        var blockAlign: UInt16 = 2
+        var bitsPerSample: UInt16 = 16
+        wav.append(Data(bytes: &subchunk1, count: 4))
+        wav.append(Data(bytes: &audioFormat, count: 2))
+        wav.append(Data(bytes: &numChannels, count: 2))
+        wav.append(Data(bytes: &sr, count: 4))
+        wav.append(Data(bytes: &byteRate, count: 4))
+        wav.append(Data(bytes: &blockAlign, count: 2))
+        wav.append(Data(bytes: &bitsPerSample, count: 2))
+        wav.append(contentsOf: "data".utf8)
+        var dSize = dataSize
+        wav.append(Data(bytes: &dSize, count: 4))
+        samples.withUnsafeBufferPointer { ptr in
+            wav.append(Data(buffer: ptr))
+        }
+        return wav
     }
 
     // MARK: - 11 Corner Actions

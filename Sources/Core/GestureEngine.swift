@@ -9,7 +9,10 @@ public struct TouchSample {
 }
 
 /// Core single-finger edge, media strip, and corner double-tap recognizer.
-/// Hot path uses plain value types and avoids heap allocations on ignored frames.
+/// - Zero main-thread dispatches on idle/ignored frames (0% lag).
+/// - Strict edge-start locking: only fresh `makeTouch` landings inside an edge zone can trigger.
+/// - Direction-along-edge gating: dragging inward cancels the touch instead of triggering.
+/// - Rate-limited crisp ticks (~52 ms cooldown) so fast slides feel like distinct picker-wheel detents.
 public final class GestureEngine {
     private let settings: AppSettings
     private let cursorLocker: CursorLocker
@@ -19,6 +22,7 @@ public final class GestureEngine {
 
     // Active single-finger gesture state
     private var trackedID: Int32 = -1
+    private var ignoredID: Int32 = -1
     private var activeEdge: TrackpadEdge?
     private var startX: Float = 0
     private var startY: Float = 0
@@ -26,6 +30,7 @@ public final class GestureEngine {
     private var lastY: Float = 0
     private var touchStartTime: TimeInterval = 0
     private var deltaAccumulator: Float = 0
+    private var lastTickTime: TimeInterval = 0
     private var engagedSlide = false
     private var didSkipThisTouch = false
     private var didLockCursor = false
@@ -38,7 +43,8 @@ public final class GestureEngine {
     private static let doubleTapInterval: TimeInterval = 0.34
     private static let tapMoveTolerance: Float = 0.06
     private static let mediaSwipeThreshold: Float = 0.14
-    private static let slideEngageThreshold: Float = 0.018
+    private static let slideEngageThreshold: Float = 0.020
+    private static let minTickInterval: TimeInterval = 0.052
 
     public init(
         settings: AppSettings,
@@ -79,7 +85,7 @@ public final class GestureEngine {
         topEnabled: Bool,
         bottomEnabled: Bool
     ) -> TrackpadEdge? {
-        let w = max(0.05, min(0.15, edgeWidth))
+        let w = max(0.02, min(0.15, edgeWidth))
         if leftEnabled && x <= w && y <= activeArea.maxStartY {
             return .left
         }
@@ -93,6 +99,17 @@ public final class GestureEngine {
             return .bottom
         }
         return nil
+    }
+
+    public static func isMovingAlongEdge(_ edge: TrackpadEdge, dx: Float, dy: Float) -> Bool {
+        let adx = abs(dx)
+        let ady = abs(dy)
+        switch edge {
+        case .left, .right:
+            return ady >= adx * 1.35
+        case .top, .bottom:
+            return adx >= ady * 1.35
+        }
     }
 
     public static func stepMultiplier(
@@ -120,10 +137,12 @@ public final class GestureEngine {
     public func processFrame(touches: UnsafePointer<MTContact>?, count: Int32) {
         guard settings.isEnabled else {
             if trackedID != -1 { endCurrentTouch() }
+            ignoredID = -1
             return
         }
         guard let touches, count > 0 else {
             if trackedID != -1 { endCurrentTouch() }
+            ignoredID = -1
             return
         }
 
@@ -143,23 +162,13 @@ public final class GestureEngine {
             if trackedID != -1 {
                 endCurrentTouch()
             }
-            if live.previewActive {
-                DispatchQueue.main.async {
-                    self.live.touchX = nil
-                    self.live.touchY = nil
-                }
-            }
+            ignoredID = -1
             return
         }
 
         // Finger lifted
         if touchingCount == 0 {
-            if live.previewActive && (live.touchX != nil || live.touchY != nil) {
-                DispatchQueue.main.async {
-                    self.live.touchX = nil
-                    self.live.touchY = nil
-                }
-            }
+            ignoredID = -1
             if trackedID != -1 {
                 handleTouchUp()
             }
@@ -167,36 +176,45 @@ public final class GestureEngine {
         }
 
         let c = touches[Int(activeIndex)]
+        let id = c.identifier
+        let state = MTTouchState(rawValue: c.state) ?? .notTracking
 
-        // Update live trackpad preview pointer only while preview is open
-        if live.previewActive {
-            let px = Double(max(0, min(1, c.normalized.position.x)))
-            let py = Double(max(0, min(1, c.normalized.position.y)))
-            DispatchQueue.main.async {
-                self.live.touchX = px
-                self.live.touchY = py
-            }
-        }
-
-        // Single-touch palm size rejection
-        if settings.palmRejectionEnabled && c.size > Float(settings.palmSizeThreshold) {
-            if trackedID != -1 { endCurrentTouch() }
+        // Ignore touches already disqualified (started outside edge or exceeded palm size)
+        if id == ignoredID {
             return
         }
+
+        // Palm size rejection (checked at touch-down and continuously)
+        if settings.palmRejectionEnabled && c.size > Float(settings.palmSizeThreshold) {
+            if trackedID != -1 { endCurrentTouch() }
+            ignoredID = id
+            return
+        }
+
         let sample = TouchSample(
-            id: c.identifier,
+            id: id,
             x: c.normalized.position.x,
             y: c.normalized.position.y,
-            state: MTTouchState(rawValue: c.state) ?? .notTracking
+            state: state
         )
 
         if trackedID == -1 {
+            // Only start a gesture on a FRESH touch-down inside an edge or corner zone.
+            // Prevents fingers dragged in from the center of the trackpad from triggering.
+            guard sample.state == .makeTouch else {
+                ignoredID = id
+                return
+            }
             beginTouch(sample)
         } else if sample.id == trackedID {
             continueTouch(sample)
         } else {
             endCurrentTouch()
-            beginTouch(sample)
+            if sample.state == .makeTouch {
+                beginTouch(sample)
+            } else {
+                ignoredID = id
+            }
         }
     }
 
@@ -216,7 +234,10 @@ public final class GestureEngine {
         )
 
         let corner = settings.cornersEnabled ? Self.classifyCorner(x: t.x, y: t.y) : nil
-        guard edge != nil || corner != nil else { return }
+        guard edge != nil || corner != nil else {
+            ignoredID = t.id
+            return
+        }
 
         trackedID = t.id
         activeEdge = edge
@@ -238,15 +259,26 @@ public final class GestureEngine {
 
         guard let edge = activeEdge else { return }
 
-        let totalDX = abs(t.x - startX)
-        let totalDY = abs(t.y - startY)
+        let totalDX = t.x - startX
+        let totalDY = t.y - startY
 
         if !engagedSlide {
-            let movement = (edge == .left || edge == .right) ? totalDY : totalDX
+            let movement = max(abs(totalDX), abs(totalDY))
             guard movement >= Self.slideEngageThreshold else { return }
 
+            // Must move predominantly ALONG the edge, not inward toward the trackpad center
+            guard Self.isMovingAlongEdge(edge, dx: totalDX, dy: totalDY) else {
+                ignoredID = trackedID
+                endCurrentTouch()
+                return
+            }
+
             let flags = NSEvent.modifierFlags
-            guard Self.passesModifierGuard(settings.modifierGuard, flags: flags) else { return }
+            guard Self.passesModifierGuard(settings.modifierGuard, flags: flags) else {
+                ignoredID = trackedID
+                endCurrentTouch()
+                return
+            }
 
             engagedSlide = true
             if settings.holdPointer {
@@ -264,44 +296,43 @@ public final class GestureEngine {
         )
 
         // Base step threshold scaled by sensitivity (higher sensitivity = smaller drag needed)
-        let baseStep: Float = Float(0.08 / max(0.5, settings.sensitivity))
+        let baseStep: Float = Float(0.085 / max(0.5, settings.sensitivity))
 
         switch edge {
         case .left:
             deltaAccumulator += dy
-            processSlideSteps(deltaThreshold: baseStep * precision) { up in
+            processRateLimitedStep(deltaThreshold: baseStep * precision) { up in
                 let isVolume = settings.swapSides
                 self.adjustControl(isVolume: isVolume, up: up, precision: precision, edge: .left)
             }
 
         case .right:
             deltaAccumulator += dy
-            processSlideSteps(deltaThreshold: baseStep * precision) { up in
+            processRateLimitedStep(deltaThreshold: baseStep * precision) { up in
                 let isVolume = !settings.swapSides
                 self.adjustControl(isVolume: isVolume, up: up, precision: precision, edge: .right)
             }
 
         case .top:
             deltaAccumulator += dx
-            processSlideSteps(deltaThreshold: baseStep * precision) { up in
+            processRateLimitedStep(deltaThreshold: baseStep * precision) { up in
                 self.adjustKeyLight(up: up, precision: precision)
             }
 
         case .bottom:
             if settings.slideToSeek {
                 deltaAccumulator += dx
-                processSlideSteps(deltaThreshold: baseStep * 1.1) { forward in
+                processRateLimitedStep(deltaThreshold: baseStep * 1.1) { forward in
                     self.system.seekMedia(forward: forward)
-                    self.system.performHaptic(self.settings.hapticStrength)
+                    self.fireFeedbackTick()
                     self.notifyHUD(edge: .bottom, label: forward ? "Seek +" : "Seek −", value: 0.5)
                 }
             } else if !didSkipThisTouch {
-                let netX = t.x - startX
-                if abs(netX) >= Self.mediaSwipeThreshold {
+                if abs(totalDX) >= Self.mediaSwipeThreshold {
                     didSkipThisTouch = true
-                    let forward = netX > 0
+                    let forward = totalDX > 0
                     system.skipTrack(forward: forward)
-                    system.performHaptic(settings.hapticStrength)
+                    fireFeedbackTick()
                     notifyHUD(edge: .bottom, label: forward ? "Next Track" : "Previous Track", value: forward ? 1.0 : 0.0)
                 }
             }
@@ -313,7 +344,6 @@ public final class GestureEngine {
         let moved = max(abs(lastX - startX), abs(lastY - startY))
         let elapsed = now - touchStartTime
 
-        // Tap detection (only if finger didn't slide)
         if !engagedSlide && moved <= Self.tapMoveTolerance && elapsed < 0.30 {
             if settings.cornersEnabled, let corner = Self.classifyCorner(x: startX, y: startY) {
                 if let prev = lastCornerTap, prev.corner == corner, now - prev.time <= Self.doubleTapInterval {
@@ -321,7 +351,7 @@ public final class GestureEngine {
                     let action = settings.action(for: corner)
                     if action != .doNothing {
                         system.executeCornerAction(action)
-                        system.performHaptic(settings.hapticStrength)
+                        fireFeedbackTick()
                         notifyHUD(edge: nil, label: action.label, value: 1.0)
                     }
                 } else {
@@ -338,25 +368,25 @@ public final class GestureEngine {
     private func handleMediaStripTap(x: Float, now: TimeInterval) {
         if x < 0.34 {
             system.skipTrack(forward: false)
-            system.performHaptic(settings.hapticStrength)
+            fireFeedbackTick()
             notifyHUD(edge: .bottom, label: "Previous Track", value: 0.0)
         } else if x > 0.66 {
             system.skipTrack(forward: true)
-            system.performHaptic(settings.hapticStrength)
+            fireFeedbackTick()
             notifyHUD(edge: .bottom, label: "Next Track", value: 1.0)
         } else {
             if settings.mediaDoubleTapMiddle {
                 if now - lastMediaMiddleTapTime <= Self.doubleTapInterval {
                     lastMediaMiddleTapTime = 0
                     system.playPause()
-                    system.performHaptic(settings.hapticStrength)
+                    fireFeedbackTick()
                     notifyHUD(edge: .bottom, label: "Play / Pause", value: 0.5)
                 } else {
                     lastMediaMiddleTapTime = now
                 }
             } else {
                 system.playPause()
-                system.performHaptic(settings.hapticStrength)
+                fireFeedbackTick()
                 notifyHUD(edge: .bottom, label: "Play / Pause", value: 0.5)
             }
         }
@@ -374,17 +404,36 @@ public final class GestureEngine {
         deltaAccumulator = 0
 
         DispatchQueue.main.async {
-            self.live.activeEdge = nil
-            self.live.activeStatusText = "Slide an edge"
+            if self.live.activeEdge != nil || self.live.activeStatusText != "Slide an edge" {
+                self.live.activeEdge = nil
+                self.live.activeStatusText = "Slide an edge"
+            }
         }
     }
 
-    private func processSlideSteps(deltaThreshold: Float, apply: (Bool) -> Void) {
-        let t = max(0.004, deltaThreshold)
-        while abs(deltaAccumulator) >= t {
-            let up = deltaAccumulator > 0
-            deltaAccumulator -= up ? t : -t
-            apply(up)
+    /// Fires at most one step per cooldown window so fast slides produce crisp, distinct ticks
+    /// (like an iOS picker wheel) instead of overlapping pulses.
+    private func processRateLimitedStep(deltaThreshold: Float, apply: (Bool) -> Void) {
+        let t = max(0.008, deltaThreshold)
+        guard abs(deltaAccumulator) >= t else { return }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastTickTime >= Self.minTickInterval else {
+            // Clamp excess delta so ticks don't queue up and burst after cooldown
+            deltaAccumulator = max(-t, min(t, deltaAccumulator))
+            return
+        }
+
+        let up = deltaAccumulator > 0
+        deltaAccumulator = 0
+        lastTickTime = now
+        apply(up)
+    }
+
+    private func fireFeedbackTick() {
+        system.performHaptic(settings.hapticStrength)
+        if settings.tickSoundEnabled {
+            system.playTickSound(strength: settings.hapticStrength)
         }
     }
 
@@ -394,23 +443,25 @@ public final class GestureEngine {
 
         if isVolume {
             let newLevel = system.adjustVolume(by: delta, postMediaKey: useNative)
-            system.performHaptic(settings.hapticStrength)
+            fireFeedbackTick()
+            let pct = Int(round(newLevel * 100))
             DispatchQueue.main.async {
                 self.live.volumeLevel = newLevel
                 self.live.isMuted = newLevel <= 0.001
                 self.live.activeEdge = edge
-                self.live.activeStatusText = "Volume \(Int(round(newLevel * 100)))%"
+                self.live.activeStatusText = "Volume \(pct)%"
             }
             if !useNative {
                 hud.show(edge: edge, title: "Volume", symbol: newLevel <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill", value: newLevel, kind: .volume)
             }
         } else {
             let newLevel = system.adjustBrightness(by: delta, postMediaKey: useNative)
-            system.performHaptic(settings.hapticStrength)
+            fireFeedbackTick()
+            let pct = Int(round(newLevel * 100))
             DispatchQueue.main.async {
                 self.live.brightnessLevel = newLevel
                 self.live.activeEdge = edge
-                self.live.activeStatusText = "Brightness \(Int(round(newLevel * 100)))%"
+                self.live.activeStatusText = "Brightness \(pct)%"
             }
             if !useNative {
                 hud.show(edge: edge, title: "Brightness", symbol: "sun.max.fill", value: newLevel, kind: .brightness)
@@ -422,12 +473,13 @@ public final class GestureEngine {
         let useNative = settings.hudStyle == .native
         let delta = (up ? 1.0 : -1.0) * (1.0 / 16.0) * Double(precision)
         let newLevel = system.adjustKeyLight(by: delta, postMediaKey: useNative)
-        system.performHaptic(settings.hapticStrength)
+        fireFeedbackTick()
+        let pct = Int(round(newLevel * 100))
 
         DispatchQueue.main.async {
             self.live.keyLightLevel = newLevel
             self.live.activeEdge = .top
-            self.live.activeStatusText = "Key light \(Int(round(newLevel * 100)))%"
+            self.live.activeStatusText = "Key light \(pct)%"
         }
         if !useNative {
             hud.show(edge: .top, title: "Key light", symbol: "light.max", value: newLevel, kind: .keyLight)

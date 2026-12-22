@@ -42,7 +42,7 @@ struct SettingsView: View {
                                 title: "Edge width",
                                 valueText: "\(Int(round(settings.edgeWidthPercent)))%",
                                 value: $settings.edgeWidthPercent,
-                                range: 5...15
+                                range: 2...15
                             )
                         }
                         .padding(.horizontal, 10)
@@ -90,7 +90,7 @@ struct SettingsView: View {
                                 title: "Max touch size",
                                 valueText: String(format: "%.1f", settings.palmSizeThreshold),
                                 value: $settings.palmSizeThreshold,
-                                range: 1.5...4.5
+                                range: 0.8...3.5
                             )
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
@@ -106,7 +106,7 @@ struct SettingsView: View {
                         divider
                         toggleRow(title: "Fine control", subtitle: "Hold ⇧⌥ for quarter steps", isOn: $settings.fineControlEnabled)
                         divider
-                        pickerRow(title: "Haptics", subtitle: "Direct Force Touch pulse") {
+                        pickerRow(title: "Haptics", subtitle: "Rate-limited Force Touch tick") {
                             Picker("", selection: $settings.hapticStrengthRaw) {
                                 ForEach(HapticStrength.allCases) { h in
                                     Text(h.label).tag(h.rawValue)
@@ -115,6 +115,8 @@ struct SettingsView: View {
                             .labelsHidden()
                             .frame(width: 100)
                         }
+                        divider
+                        toggleRow(title: "Rolling tick sound", subtitle: "Subtle iOS-style click on each step", isOn: $settings.tickSoundEnabled)
                     }
                     .glassCard(cornerRadius: 14)
 
@@ -178,6 +180,8 @@ struct SettingsView: View {
 
                     sectionLabel("General & Updates")
                     VStack(spacing: 0) {
+                        toggleRow(title: "Show in menu bar", subtitle: "Hide icon; reopen app to configure", isOn: $settings.showMenuBarIcon)
+                        divider
                         toggleRow(
                             title: "Open at login",
                             subtitle: "Launch silently in menu bar",

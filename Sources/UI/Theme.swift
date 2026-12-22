@@ -245,8 +245,11 @@ struct CapsuleSlider: View {
     }
 }
 
-/// Live visual trackpad map shown in Settings: dynamically renders glowing edge widths,
-/// active area height, swapped sides, corner actions, and a real-time touch pointer dot.
+/// Polished 5:3 visual trackpad map shown in Settings:
+/// - Constant thin outer edge strips with Volume/Brightness/Key Light/Media icons.
+/// - Inner-glowing brand-color edge shadow scaling dynamically from 2% to 15% width.
+/// - Bright white corner shortcut icons.
+/// - Centered palm/touch-size indicator circle that resizes with the Max touch size slider.
 struct InteractiveTrackpadMap: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var live: LiveState
@@ -256,114 +259,184 @@ struct InteractiveTrackpadMap: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let edgeFrac = max(0.05, min(0.15, settings.edgeWidthPercent / 100.0))
-            let sideW = w * edgeFrac
-            let topH = h * edgeFrac
+            let edgeFrac = max(0.02, min(0.15, settings.edgeWidthPercent / 100.0))
+            let glowDepthX = max(8, w * edgeFrac * 1.45)
+            let glowDepthY = max(7, h * edgeFrac * 1.45)
             let activeFrac = CGFloat(settings.activeArea.maxStartY)
             let activeH = h * activeFrac
 
             let leftIsVolume = settings.swapSides
             let leftColor = leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop
             let rightColor = leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop
+            let leftIcon = leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill"
+            let rightIcon = leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill"
+
+            // Circle diameter mapped cleanly from palm threshold (0.8...3.5 -> 20...66 pt)
+            let normPalm = max(0, min(1, (settings.palmSizeThreshold - 0.8) / (3.5 - 0.8)))
+            let palmDiameter: CGFloat = 20 + CGFloat(normPalm) * 46
 
             ZStack {
                 // Base trackpad glass surface
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(scheme == .dark ? Color.black.opacity(0.45) : Color.white.opacity(0.65))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.14), lineWidth: 1)
-                    )
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(scheme == .dark ? Color(red: 0.05, green: 0.06, blue: 0.09).opacity(0.88) : Color.black.opacity(0.16))
 
-                // Left glowing edge zone (respects active area height)
+                // INNER GLOW: Left edge (clipped to activeArea height)
                 if settings.leftEnabled {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(leftColor.opacity(live.activeEdge == .left ? 0.65 : 0.32))
-                        .frame(width: max(8, sideW), height: activeH)
-                        .shadow(color: leftColor.opacity(live.activeEdge == .left ? 0.9 : 0.55), radius: live.activeEdge == .left ? 10 : 5)
-                        .position(x: max(8, sideW) / 2 + 2, y: h - activeH / 2)
+                    LinearGradient(
+                        colors: [
+                            EdgeControlTheme.accent.opacity(live.activeEdge == .left ? 0.85 : 0.58),
+                            leftColor.opacity(0.28),
+                            .clear
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: glowDepthX, height: activeH)
+                    .position(x: glowDepthX / 2, y: h - activeH / 2)
                 }
 
-                // Right glowing edge zone (respects active area height)
+                // INNER GLOW: Right edge (clipped to activeArea height)
                 if settings.rightEnabled {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(rightColor.opacity(live.activeEdge == .right ? 0.65 : 0.32))
-                        .frame(width: max(8, sideW), height: activeH)
-                        .shadow(color: rightColor.opacity(live.activeEdge == .right ? 0.9 : 0.55), radius: live.activeEdge == .right ? 10 : 5)
-                        .position(x: w - max(8, sideW) / 2 - 2, y: h - activeH / 2)
+                    LinearGradient(
+                        colors: [
+                            EdgeControlTheme.accent.opacity(live.activeEdge == .right ? 0.85 : 0.58),
+                            rightColor.opacity(0.28),
+                            .clear
+                        ],
+                        startPoint: .trailing,
+                        endPoint: .leading
+                    )
+                    .frame(width: glowDepthX, height: activeH)
+                    .position(x: w - glowDepthX / 2, y: h - activeH / 2)
                 }
 
-                // Top glowing edge zone (Key Light)
+                // INNER GLOW: Top edge
                 if settings.topEnabled {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(EdgeControlTheme.keyLight.opacity(live.activeEdge == .top ? 0.65 : 0.28))
-                        .frame(width: w * 0.58, height: max(7, topH))
-                        .shadow(color: EdgeControlTheme.keyLight.opacity(0.6), radius: 5)
-                        .position(x: w / 2, y: max(7, topH) / 2 + 2)
+                    LinearGradient(
+                        colors: [
+                            EdgeControlTheme.accent.opacity(live.activeEdge == .top ? 0.85 : 0.48),
+                            EdgeControlTheme.keyLight.opacity(0.22),
+                            .clear
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(width: w * 0.68, height: glowDepthY)
+                    .position(x: w / 2, y: glowDepthY / 2)
                 }
 
-                // Bottom glowing edge zone (Media Strip)
+                // INNER GLOW: Bottom edge
                 if settings.bottomEnabled {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(EdgeControlTheme.accent.opacity(live.activeEdge == .bottom ? 0.65 : 0.32))
-                        .frame(width: w * 0.58, height: max(7, topH))
-                        .shadow(color: EdgeControlTheme.accent.opacity(0.65), radius: 5)
-                        .position(x: w / 2, y: h - max(7, topH) / 2 - 2)
+                    LinearGradient(
+                        colors: [
+                            EdgeControlTheme.accent.opacity(live.activeEdge == .bottom ? 0.85 : 0.52),
+                            EdgeControlTheme.accent.opacity(0.18),
+                            .clear
+                        ],
+                        startPoint: .bottom,
+                        endPoint: .top
+                    )
+                    .frame(width: w * 0.68, height: glowDepthY)
+                    .position(x: w / 2, y: h - glowDepthY / 2)
                 }
 
-                // 4 corner badges
+                // Constant thin outer edge strips with icons
+                if settings.leftEnabled {
+                    VStack(spacing: 4) {
+                        Capsule()
+                            .fill(leftColor.opacity(0.95))
+                            .frame(width: 3, height: max(22, activeH * 0.48))
+                        Image(systemName: leftIcon)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                    .position(x: 11, y: h - activeH / 2)
+                }
+
+                if settings.rightEnabled {
+                    VStack(spacing: 4) {
+                        Capsule()
+                            .fill(rightColor.opacity(0.95))
+                            .frame(width: 3, height: max(22, activeH * 0.48))
+                        Image(systemName: rightIcon)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                    .position(x: w - 11, y: h - activeH / 2)
+                }
+
+                if settings.topEnabled {
+                    HStack(spacing: 5) {
+                        Image(systemName: "light.max")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.90))
+                        Capsule()
+                            .fill(EdgeControlTheme.keyLight.opacity(0.92))
+                            .frame(width: 44, height: 3)
+                    }
+                    .position(x: w / 2, y: 10)
+                }
+
+                if settings.bottomEnabled {
+                    HStack(spacing: 5) {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.90))
+                        Capsule()
+                            .fill(EdgeControlTheme.accent.opacity(0.95))
+                            .frame(width: 44, height: 3)
+                    }
+                    .position(x: w / 2, y: h - 10)
+                }
+
+                // Bright white corner icons
                 if settings.cornersEnabled {
-                    cornerBadge(for: .topLeft, x: 16, y: 15)
-                    cornerBadge(for: .topRight, x: w - 16, y: 15)
-                    cornerBadge(for: .bottomLeft, x: 16, y: h - 15)
-                    cornerBadge(for: .bottomRight, x: w - 16, y: h - 15)
+                    cornerBadge(for: .topLeft, x: 18, y: 18)
+                    cornerBadge(for: .topRight, x: w - 18, y: 18)
+                    cornerBadge(for: .bottomLeft, x: 18, y: h - 18)
+                    cornerBadge(for: .bottomRight, x: w - 18, y: h - 18)
                 }
 
-                // Center summary caption
-                VStack(spacing: 2) {
-                    Text("\(Int(round(settings.edgeWidthPercent)))% width · \(settings.activeArea.label)")
+                // Centered touch-size threshold circle (resizes with Max touch size slider)
+                VStack(spacing: 5) {
+                    if settings.palmRejectionEnabled {
+                        Circle()
+                            .fill(EdgeControlTheme.accent.opacity(0.18))
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
+                            )
+                            .frame(width: palmDiameter, height: palmDiameter)
+                            .animation(.easeOut(duration: 0.14), value: palmDiameter)
+                    }
+                    Text("\(Int(round(settings.edgeWidthPercent)))% · \(settings.activeArea.label)")
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    Text("\(leftIsVolume ? "Vol ←" : "Bri ←")  ·  \(leftIsVolume ? "→ Bri" : "→ Vol")")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.88))
                 }
 
-                // Active-area indicator pointer (shows live touch dot, or resting indicator on active edge)
-                if let tx = live.touchX, let ty = live.touchY {
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 11, height: 11)
-                        .shadow(color: EdgeControlTheme.accent, radius: 7)
-                        .position(x: w * tx, y: h * (1.0 - ty))
-                } else {
-                    // Subtle resting pointer marking the active-area upper boundary
-                    Circle()
-                        .fill(rightColor)
-                        .frame(width: 6, height: 6)
-                        .shadow(color: rightColor, radius: 4)
-                        .position(x: w - max(8, sideW) / 2 - 2, y: h - activeH + 6)
-                }
+                // Crisp outer glass border
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .frame(height: 112)
-        .onAppear { live.previewActive = true }
-        .onDisappear {
-            live.previewActive = false
-            live.touchX = nil
-            live.touchY = nil
-        }
+        .aspectRatio(5.0 / 3.0, contentMode: .fit)
+        .frame(maxWidth: .infinity)
     }
 
     private func cornerBadge(for corner: TrackpadCorner, x: CGFloat, y: CGFloat) -> some View {
         let action = settings.action(for: corner)
         return Circle()
-            .fill(EdgeControlTheme.accent.opacity(action == .doNothing ? 0.16 : 0.30))
-            .frame(width: 20, height: 20)
+            .fill(Color.white.opacity(action == .doNothing ? 0.10 : 0.18))
+            .overlay(
+                Circle()
+                    .strokeBorder(Color.white.opacity(action == .doNothing ? 0.20 : 0.42), lineWidth: 0.8)
+            )
+            .frame(width: 22, height: 22)
             .overlay(
                 Image(systemName: action.symbolName)
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(action == .doNothing ? .secondary : EdgeControlTheme.accent)
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.45) : Color.white.opacity(0.96))
             )
             .position(x: x, y: y)
     }
