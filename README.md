@@ -1,70 +1,77 @@
 # Edge Control
 
-A tiny (~600 KB), zero-dependency native macOS 13.0+ menu bar utility in Swift and SwiftUI that turns your MacBook trackpad edges and corners into tactile controls for volume, brightness, keyboard backlight, media playback, and custom shortcuts.
+Turn the **edges and corners of your laptop trackpad** into controls — slide the right edge for volume, the left for brightness, swipe the media strip to seek or skip, and double-tap a corner to fire an action.
 
-[![Download DMG](https://img.shields.io/badge/Download-Edge--Control.dmg-42B4FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)
-[![Platform](https://img.shields.io/badge/macOS-13.0%2B-black)](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+One repository, two native apps:
 
-## Download & Install
+| | macOS | Windows |
+|---|---|---|
+| Folder | [`mac/`](mac) | [`windows/`](windows) |
+| Stack | Swift 5.9 · SwiftUI · AppKit | C# 5 · WPF · .NET Framework 4.8 (built with the compiler that ships in Windows) |
+| Requires | macOS 13+ | Windows 10/11 with a **Precision Touchpad** |
+| Download | `Edge-Control-vX.Y.Z.dmg` | `Edge-Control-Windows-vX.Y.Z.exe` |
+| Details | [mac/README.md](mac/README.md) | [windows/README.md](windows/README.md) |
 
-1. **[Direct Download: `Edge-Control.dmg` (v1.3.4, ~1.4 MB) →](https://github.com/chahat-ji/Edge-Control/raw/main/releases/Edge-Control.dmg)**
-2. Open the `.dmg` and drag **Edge Control.app** into your **Applications** folder.
-3. **First launch (required once):** Because this app is ad-hoc signed (not notarized with a paid Apple Developer account), macOS will show a warning: *"Apple could not verify 'Edge Control' is free of malware..."*.
-   - Click **Done** *(do **not** click Move to Trash)*.
-   - Open **Terminal** (press `⌘ + Space`, type `Terminal`, press Enter), paste the two commands below, and press Enter:
-     ```bash
-     xattr -cr "/Applications/Edge Control.app"
-     open "/Applications/Edge Control.app"
-     ```
-   - *What this does:* `xattr -cr` removes the macOS download quarantine flag, and `open` launches the app. You only need to do this **once** after installing or updating.
-   - *(No-Terminal alternative: go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to **Edge Control**.)*
-4. *(Optional)* Grant **Accessibility** access in **System Settings → Privacy & Security → Accessibility** to enable cursor freeze while sliding, media keys, corner keyboard shortcuts, and the native macOS HUD. Direct volume, brightness, key light, and haptics already work without it.
+Get the latest build of either app from the [**Releases**](https://github.com/chahat-ji/Edge-Control/releases/latest) page.
 
-## Features
+## What both apps do
 
-- **Edge Controls**
-  - **Left Edge** — Display Brightness (vertical slide; swap with Volume anytime)
-  - **Right Edge** — System Volume (vertical slide)
-  - **Top Edge** — Keyboard Backlight (horizontal slide)
-  - **Bottom Edge** — Media Strip (swipe skip, slide-to-seek, left/middle/right tap & optional double-tap play/pause)
-- **Corner Double-Taps** — Assign any of the 4 corners to 11 actions: Mute, Mission Control, App Exposé, Show Desktop, Launchpad, Lock Screen, Screen Saver, Dark Mode, Screenshot Selection, Play/Pause, or Do Nothing.
-- **Crisp Haptics & Rolling Sound** — Direct Force Touch ticks (`MTActuator`, strong by default) with rate-limiting and a distinct **boundary thud** at `0%` / `100%`, plus a subtle synthesized iOS-style rolling tick sound (on by default, toggleable in Settings).
-- **Strict Edge-Start & Palm Rejection** — Only triggers when a fresh touch lands inside the selected edge (`6%` default, `2%–15%`) and moves along the edge. Ignores resting palms (`1.0` default threshold).
-- **Unified Frosted Trackpad Preview** — Settings displays the same frosted glass trackpad as Home, with slimmer evenly margined sliders, matching corner icons, continuous seamless blue inner edge glow, and a centered touch-size circle.
-- **Native macOS HUD + Liquid-Glass Fallback** — Uses the native macOS HUD when Accessibility is granted, and seamlessly displays a vertical Liquid-Glass HUD otherwise.
-- **Standard macOS App & Menu Bar Icon** — Draggable, minimizable Control Window (closing keeps it running in the background) plus reliable AppKit menu bar icon (`Show in menu bar` toggle).
-- **Built-in Software Updater** — One-click check, download, and open for new `.dmg` releases from GitHub Releases.
+- **Left / right edge** — slide for brightness / volume (swappable).
+- **Media strip** (bottom edge, or top with *Swap top & bottom*) — slide to seek, swipe to skip, tap to play/pause.
+- **Corner double-taps** — mute, lock, play/pause, desktop/window switching, screenshots, dark mode and more.
+- **Edge-start + palm rejection** — only a fresh touch that begins inside an edge zone counts.
+- **Top-middle HUD, rolling tick sound, built-in updater** that pulls new builds from this repo's Releases.
 
-## Defaults
-- **Sensitivity:** `2.0×`
-- **Edge width:** `6%`
-- **Touch size (palm threshold):** `1.0`
-- **Precise sliding:** `Off`
-- **Haptics:** `Strong`
-- **Rolling tick sound:** `On`
+Platform differences are real (no keyboard backlight or haptic motor on most Windows laptops, different corner actions, etc.) — see each app's README.
 
-## Build from Source
+## Repository layout
 
-Requires macOS 13+ and Swift 5.9+ (Command Line Tools or Xcode):
-
-```bash
-git clone https://github.com/chahat-ji/Edge-Control.git
-cd Edge-Control
-
-# Build size-optimized Edge Control.app (~608 KB)
-./scripts/build_app.sh release
-
-# Build distributable .dmg installer (~492 KB)
-./scripts/build_dmg.sh
+```
+.
+├── mac/                 macOS app (Swift Package) — unchanged sources, scripts, DMG
+├── windows/             Windows app (C#), tests, build script, VERSION
+├── .github/             Issue templates + the single release workflow for both apps
+├── LICENSE              MIT — shared
+└── README.md
 ```
 
-## Contributing & Feedback
+Shared things live at the root: the license, issue templates, and release workflow. Everything app-specific stays inside its own folder.
 
-- **Report a bug:** [Open a bug report](https://github.com/chahat-ji/Edge-Control/issues/new?template=bug_report.md)
-- **Request a feature:** [Open a feature request](https://github.com/chahat-ji/Edge-Control/issues/new?template=feature_request.md)
+## Building
 
-## Credits & License
+```bash
+# macOS (on a Mac)
+cd mac && ./scripts/build_app.sh release && ./scripts/build_dmg.sh
+```
+```powershell
+# Windows (no SDK needed)
+cd windows
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
 
-**Made in India · Developer: [Chahat](https://github.com/chahat-ji)**  
+## Releasing (both apps, one tag)
+
+The in-app updaters of **both** apps read `releases/latest` of this repo, so a release always carries both builds and both apps share one version number.
+
+1. Bump the version in **`mac/Config/Info.plist`** (`CFBundleShortVersionString`, and `CFBundleVersion`) and in **`windows/VERSION`** to the same `X.Y.Z`.
+2. Commit, then tag and push:
+   ```bash
+   git tag vX.Y.Z
+   git push origin main vX.Y.Z
+   ```
+3. The **Release** workflow checks the tag matches both versions, builds the DMG/ZIP on macOS and the EXE on Windows, and publishes one GitHub release containing:
+   - `Edge-Control-vX.Y.Z.dmg`, `Edge-Control-vX.Y.Z.zip`
+   - `Edge-Control-Windows-vX.Y.Z.exe`
+
+   (Running the workflow manually from the Actions tab builds both without publishing.)
+
+> The Mac updater picks the first `.dmg`/`.zip` asset and the Windows updater picks the `Edge-Control-Windows-*.exe` asset, so don't rename these or add other `.zip`/`.dmg`/`-Windows-*.exe` files to a release.
+
+## Contributing & feedback
+
+- [Report a bug](https://github.com/chahat-ji/Edge-Control/issues/new?template=bug_report.md) · [Request a feature](https://github.com/chahat-ji/Edge-Control/issues/new?template=feature_request.md) — please say which platform.
+
+## Credits & license
+
+Made in India · Developer: [Chahat](https://github.com/chahat-ji)
 Released under the [MIT License](LICENSE).
