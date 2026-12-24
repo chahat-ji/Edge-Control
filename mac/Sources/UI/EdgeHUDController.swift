@@ -92,8 +92,40 @@ public final class EdgeHUDController {
     private var hideWorkItem: DispatchWorkItem?
     private var orderOutWorkItem: DispatchWorkItem?
     private var presentationGeneration: UInt64 = 0
+    private var wakeObserver: NSObjectProtocol?
+    private var screenObserver: NSObjectProtocol?
 
-    public init() {}
+    public init() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.resetPanel()
+        }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.resetPanel()
+        }
+    }
+
+    deinit {
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+    }
+
+    private func resetPanel() {
+        hideWorkItem?.cancel()
+        orderOutWorkItem?.cancel()
+        hideWorkItem = nil
+        orderOutWorkItem = nil
+        panel?.orderOut(nil)
+        panel = nil
+        model.genieProgress = 0
+    }
 
     public static func topMiddleOrigin(for size: NSSize, in visibleFrame: NSRect, topPadding: CGFloat = 14) -> CGPoint {
         CGPoint(
@@ -155,11 +187,19 @@ public final class EdgeHUDController {
             }
             self.positionTopMiddle(panel: panel)
 
-            if !panel.isVisible {
-                self.model.genieProgress = 0
-                panel.alphaValue = 1
-                panel.orderFrontRegardless()
+            // Always re-assert visibility, level, and alpha so space switches, fullscreen apps,
+            // or sleep/wake can never leave the HUD stuck hidden or behind other windows.
+            let wasHidden = !panel.isVisible || self.model.genieProgress < 0.05
+            panel.level = .statusBar
+            panel.alphaValue = 1
+            if wasHidden {
+                var tx = Transaction(animation: nil)
+                tx.disablesAnimations = true
+                withTransaction(tx) {
+                    self.model.genieProgress = 0
+                }
             }
+            panel.orderFrontRegardless()
 
             withAnimation(.timingCurve(0.18, 0.92, 0.24, 1.0, duration: Self.showDuration)) {
                 self.model.genieProgress = 1
@@ -201,14 +241,18 @@ public final class EdgeHUDController {
         p.isOpaque = false
         p.hasShadow = false // SwiftUI draws the crisp shadow so it warps smoothly with the genie effect
         p.ignoresMouseEvents = true
-        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         p.contentView = NSHostingView(rootView: EdgeHUDView(model: model, inset: Self.panelInset))
         panel = p
         return p
     }
 
     private func positionTopMiddle(panel: NSPanel) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+        guard let screen else { return }
         // Compensate for transparent panel inset so the card rests cleanly 14 pt below the menu bar.
         let origin = Self.topMiddleOrigin(for: panel.frame.size, in: screen.visibleFrame, topPadding: 14 - Self.panelInset)
         panel.setFrameOrigin(origin)

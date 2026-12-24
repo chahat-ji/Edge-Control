@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var popover: NSPopover?
     private var controlWindow: NSWindow?
     private var accessibilityGuideWindow: NSWindow?
+    private var setupGuideWindow: NSWindow?
     private var settingsCancellable: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -63,16 +64,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.refreshLevels()
         }
 
-        // Open Control Window automatically on first launch so user sees it immediately
-        if !settings.didSeePermissionIntro || !settings.showMenuBarIcon {
-            showControlWindow()
-        }
+        // Reconcile Open at Login with SMAppService after updates/app moves.
+        reconcileOpenAtLogin()
 
-        // Auto-show the animated Accessibility Guide once after each update when Accessibility is off.
-        let buildID = AppSettings.currentBuildID
-        if !AXIsProcessTrusted() && settings.lastSeenAccessibilityGuideBuild != buildID {
-            settings.lastSeenAccessibilityGuideBuild = buildID
-            showAccessibilityGuide()
+        // First launch / fresh install: open the animated Setup Guide in foreground.
+        // Subsequent launches: open the app in the menu bar (not as a standalone window).
+        if !settings.didCompleteOnboarding {
+            DispatchQueue.main.async { [weak self] in
+                self?.showSetupGuide()
+            }
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.syncStatusItemVisibility()
+                let buildID = AppSettings.currentBuildID
+                if !AXIsProcessTrusted() && self.settings.lastSeenAccessibilityGuideBuild != buildID {
+                    self.settings.lastSeenAccessibilityGuideBuild = buildID
+                    self.showAccessibilityGuide(isInitialSetup: false)
+                } else {
+                    self.openMenuBarPopover()
+                }
+            }
         }
 
         if settings.autoCheckUpdates {
@@ -81,7 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showControlWindow()
+        if !settings.didCompleteOnboarding {
+            if let acc = accessibilityGuideWindow, acc.isVisible {
+                acc.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            } else {
+                showSetupGuide()
+            }
+        } else {
+            openMenuBarPopover()
+        }
         return true
     }
 
@@ -122,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.target = self
             button.action = #selector(togglePopover(_:))
         }
-        item.isVisible = settings.showMenuBarIcon
+        item.isVisible = settings.showMenuBarIcon && settings.didCompleteOnboarding
         statusItem = item
 
         let pop = NSPopover()
@@ -140,17 +161,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if statusItem == nil {
             setupStatusItem()
         }
-        statusItem?.isVisible = settings.showMenuBarIcon
-        if !settings.showMenuBarIcon {
+        let shouldShow = settings.showMenuBarIcon && settings.didCompleteOnboarding
+        statusItem?.isVisible = shouldShow
+        if !shouldShow {
             popover?.performClose(nil)
         }
     }
 
-    @objc private func togglePopover(_ sender: AnyObject?) {
+    private func openMenuBarPopover() {
+        guard settings.didCompleteOnboarding else {
+            showSetupGuide()
+            return
+        }
+        if statusItem == nil {
+            setupStatusItem()
+        }
+        if !settings.showMenuBarIcon {
+            showControlWindow()
+            return
+        }
+        statusItem?.isVisible = true
         guard let pop = popover, let button = statusItem?.button else { return }
-        if pop.isShown {
-            pop.performClose(sender)
-        } else {
+        if !pop.isShown {
+            live.panelRoute = .main
             checkAccessibility(prompt: false)
             refreshLevels()
             pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -158,7 +191,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.async { [weak self] in
                 self?.clampPopoverToScreen()
             }
-            NSApp.activate(ignoringOtherApps: true)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func togglePopover(_ sender: AnyObject?) {
+        guard settings.didCompleteOnboarding else {
+            showSetupGuide()
+            return
+        }
+        guard let pop = popover, let button = statusItem?.button else { return }
+        if pop.isShown {
+            pop.performClose(sender)
+        } else {
+            openMenuBarPopover()
         }
     }
 
@@ -211,12 +257,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Standard Draggable, Minimizable, Background-Capable Control Window
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === setupGuideWindow {
+            live.trackGuideFingers = false
+            live.guideFingerActive = false
+            if !settings.didCompleteOnboarding {
+                NSApp.terminate(nil)
+                return true
+            }
+        }
+        if sender === accessibilityGuideWindow && !settings.didCompleteOnboarding {
+            NSApp.terminate(nil)
+            return true
+        }
         // Hide window instead of quitting so Edge Control keeps running in background
         sender.orderOut(nil)
         return false
     }
 
     func showControlWindow() {
+        guard settings.didCompleteOnboarding else {
+            showSetupGuide()
+            return
+        }
         popover?.performClose(nil)
         checkAccessibility(prompt: false)
         refreshLevels()
@@ -225,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.level = .normal
             window.deminiaturize(nil)
             clampWindowToScreen(window)
+            window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -258,6 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         clampWindowToScreen(window)
         controlWindow = window
 
+        window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -271,21 +335,120 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onRefreshPermissions: { [weak self] in self?.openAccessibilitySettings() },
             onRefreshLevels: { [weak self] in self?.refreshLevels() },
             onOpenLoginSettings: { [weak self] in self?.setOpenAtLogin($0) },
-            onShowAccessibilityGuide: { [weak self] in self?.showAccessibilityGuide() }
+            onShowAccessibilityGuide: { [weak self] in self?.showAccessibilityGuide() },
+            onShowSetupGuide: { [weak self] in self?.showSetupGuide() }
         )
         .preferredColorScheme(settings.appearanceMode.colorScheme)
     }
 
-    func showAccessibilityGuide() {
+    func showSetupGuide() {
         popover?.performClose(nil)
-        if let win = accessibilityGuideWindow {
+        let size = NSSize(width: 600, height: 528)
+        let view = SetupGuideView(settings: settings, live: live, hud: hud) { [weak self] in
+            guard let self else { return }
+            self.live.trackGuideFingers = false
+            self.live.guideFingerActive = false
+            self.setupGuideWindow?.orderOut(nil)
+            if !AXIsProcessTrusted() {
+                self.showAccessibilityGuide(isInitialSetup: true)
+            } else {
+                self.completeOnboardingAndOpenInMenuBar()
+            }
+        }
+        let hosting = NSHostingController(rootView: view)
+        if #available(macOS 13.0, *) {
+            hosting.sizingOptions = []
+        }
+
+        live.trackGuideFingers = true
+
+        if let win = setupGuideWindow {
+            // Always replace root view so Replay starts fresh from Step 1
+            win.delegate = self
+            win.contentViewController = hosting
+            win.setContentSize(size)
+            win.orderFrontRegardless()
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 470),
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "Welcome to Edge Control"
+        win.titleVisibility = .hidden
+        win.titlebarAppearsTransparent = true
+        win.isMovableByWindowBackground = true
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+        win.minSize = size
+        win.maxSize = size
+        win.level = .normal
+        win.backgroundColor = NSColor(red: 0.08, green: 0.09, blue: 0.12, alpha: 1.0)
+        win.contentViewController = hosting
+        win.setContentSize(size)
+        win.center()
+        setupGuideWindow = win
+        win.orderFrontRegardless()
+        win.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func completeOnboardingAndOpenInMenuBar() {
+        checkAccessibility(prompt: false)
+        settings.didCompleteOnboarding = true
+        settings.didSeePermissionIntro = true
+        settings.lastSeenAccessibilityGuideBuild = AppSettings.currentBuildID
+        syncStatusItemVisibility()
+        accessibilityGuideWindow?.orderOut(nil)
+        setupGuideWindow?.orderOut(nil)
+        DispatchQueue.main.async { [weak self] in
+            self?.openMenuBarPopover()
+        }
+    }
+
+    func showAccessibilityGuide(isInitialSetup: Bool = false) {
+        popover?.performClose(nil)
+        let size = NSSize(width: 660, height: 556)
+        let view = AccessibilityGuideView(
+            isInitialSetup: isInitialSetup,
+            onOpenSettings: { [weak self] in
+                self?.openAccessibilitySettings()
+            },
+            onOpenApp: { [weak self] in
+                guard let self else { return }
+                if isInitialSetup || !self.settings.didCompleteOnboarding {
+                    self.completeOnboardingAndOpenInMenuBar()
+                } else {
+                    self.checkAccessibility(prompt: false)
+                    self.accessibilityGuideWindow?.orderOut(nil)
+                    self.openMenuBarPopover()
+                }
+            }
+        )
+        let hosting = NSHostingController(rootView: view)
+        if #available(macOS 13.0, *) {
+            hosting.sizingOptions = []
+        }
+
+        if let win = accessibilityGuideWindow {
+            win.delegate = self
+            win.level = .normal
+            win.minSize = size
+            win.maxSize = size
+            win.contentViewController = hosting
+            win.setContentSize(size)
+            win.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let win = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -295,24 +458,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         win.titlebarAppearsTransparent = true
         win.isMovableByWindowBackground = true
         win.isReleasedWhenClosed = false
-        win.level = .floating
+        win.delegate = self
+        win.minSize = size
+        win.maxSize = size
+        win.level = .normal
         win.backgroundColor = NSColor(red: 0.09, green: 0.10, blue: 0.13, alpha: 1.0)
-
-        let view = AccessibilityGuideView(
-            onOpenSettings: { [weak self] in
-                self?.openAccessibilitySettings()
-            },
-            onClose: { [weak self] in
-                self?.checkAccessibility(prompt: false)
-                self?.accessibilityGuideWindow?.orderOut(nil)
-            }
-        )
-        let hosting = NSHostingController(rootView: view)
-        if #available(macOS 13.0, *) {
-            hosting.sizingOptions = .preferredContentSize
-        }
         win.contentViewController = hosting
-        win.layoutIfNeeded()
+        win.setContentSize(size)
         win.center()
         accessibilityGuideWindow = win
         win.makeKeyAndOrderFront(nil)
@@ -357,6 +509,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             } else {
                 self.live.keyLightAvailable = false
             }
+        }
+    }
+
+    private func reconcileOpenAtLogin() {
+        guard settings.openAtLogin else { return }
+        if !LoginItemHelper.isEnabled {
+            _ = LoginItemHelper.setEnabled(true)
         }
     }
 

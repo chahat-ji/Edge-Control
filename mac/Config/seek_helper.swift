@@ -10,10 +10,25 @@ guard let h = dlopen(path, RTLD_NOW),
 }
 
 typealias GetInfoFn = @convention(c) (DispatchQueue, @escaping (CFDictionary?) -> Void) -> Void
+typealias GetIsPlayingFn = @convention(c) (DispatchQueue, @escaping (Bool) -> Void) -> Void
 typealias SendCmdFn = @convention(c) (UInt32, CFDictionary?) -> Bool
 
 let getInfo = unsafeBitCast(getInfoSym, to: GetInfoFn.self)
+let getIsPlaying: GetIsPlayingFn? = dlsym(h, "MRMediaRemoteGetNowPlayingApplicationIsPlaying").map {
+    unsafeBitCast($0, to: GetIsPlayingFn.self)
+}
 let sendCmd = unsafeBitCast(sendCmdSym, to: SendCmdFn.self)
+
+func queryActualPlaying(info: [String: Any]?, queue: DispatchQueue, completion: @escaping (Bool) -> Void) {
+    if let getIsPlaying {
+        getIsPlaying(queue) { isPlaying in
+            completion(isPlaying)
+        }
+        return
+    }
+    let rate = (info?["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0
+    completion(rate > 0.001)
+}
 
 func emitNowPlaying(_ info: [String: Any]?, overridePlaying: Bool? = nil, prefix: String = "NP") {
     let title = (info?["kMRMediaRemoteNowPlayingInfoTitle"] as? String) ?? ""
@@ -154,12 +169,16 @@ while let line = readLine(strippingNewline: true) {
             emitNowPlaying(raw as? [String: Any], prefix: "NP")
         }
     } else if line == "TOGGLE" {
-        getInfo(workQueue) { raw in
-            let info = raw as? [String: Any]
-            let rate = (info?["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0
-            let wasPlaying = rate > 0.001
-            _ = sendCmd(2, nil)
-            emitNowPlaying(info, overridePlaying: !wasPlaying, prefix: "TOGGLED")
+        _ = sendCmd(2, nil)
+        // Wait briefly for the player to commit its new playback state, then query actual state
+        // instead of guessing `!wasPlaying` (prevents inverted play/pause icons).
+        workQueue.asyncAfter(deadline: .now() + 0.14) {
+            getInfo(workQueue) { raw in
+                let info = raw as? [String: Any]
+                queryActualPlaying(info: info, queue: workQueue) { nowPlaying in
+                    emitNowPlaying(info, overridePlaying: nowPlaying, prefix: "TOGGLED")
+                }
+            }
         }
     } else if line.hasPrefix("SEEK ") {
         let numStr = line.dropFirst(5)

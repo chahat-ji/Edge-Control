@@ -140,11 +140,10 @@ struct VerticalGlassSlider: View {
 
             GeometryReader { geo in
                 let h = max(1, geo.size.height)
-                let fillH = max(12, h * clamped)
                 ZStack(alignment: .bottom) {
                     Capsule()
                         .fill(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07))
-                    Capsule()
+                    Rectangle()
                         .fill(
                             LinearGradient(
                                 colors: [topColor, bottomColor],
@@ -152,17 +151,22 @@ struct VerticalGlassSlider: View {
                                 endPoint: .bottom
                             )
                         )
-                        .frame(height: fillH)
-                        .shadow(color: topColor.opacity(active ? 0.55 : 0.25), radius: active ? 8 : 3)
+                        .frame(height: h * clamped)
                         .overlay(alignment: .top) {
-                            Capsule()
-                                .fill(Color.white.opacity(0.92))
-                                .frame(width: 12, height: 3)
-                                .padding(.top, 5)
+                            if clamped > 0.08 {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.92))
+                                    .frame(width: 12, height: 3)
+                                    .padding(.top, 5)
+                            }
                         }
+                }
+                .clipShape(Capsule())
+                .shadow(color: topColor.opacity(active ? 0.45 : 0.18), radius: active ? 8 : 3)
+                .overlay(
                     Capsule()
                         .strokeBorder(scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10), lineWidth: 0.7)
-                }
+                )
                 .contentShape(Capsule())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -208,16 +212,20 @@ struct CapsuleSlider: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            let fillW = max(14, w * normalized)
+            let fillW = max(0, w * normalized)
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
-                Capsule()
+                Rectangle()
                     .fill(EdgeControlTheme.accent)
                     .frame(width: fillW)
+            }
+            .clipShape(Capsule())
+            .overlay(
                 Capsule()
                     .strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.10), lineWidth: 0.8)
-
+            )
+            .overlay(
                 HStack(spacing: 10) {
                     Image(systemName: icon)
                         .font(.system(size: 12, weight: .semibold))
@@ -231,7 +239,7 @@ struct CapsuleSlider: View {
                         .foregroundStyle(.white.opacity(0.95))
                 }
                 .padding(.horizontal, 13)
-            }
+            )
             .contentShape(Capsule())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -253,6 +261,7 @@ struct CapsuleSlider: View {
 struct InteractiveTrackpadMap: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var live: LiveState
+    var showEdgeGlow: Bool = true
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -268,15 +277,17 @@ struct InteractiveTrackpadMap: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(scheme == .dark ? EdgeControlTheme.cardDark : EdgeControlTheme.cardLight)
 
-            // Continuous seamless bright blue inner glow around all 4 edges
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(
-                    EdgeControlTheme.accent.opacity(0.95),
-                    lineWidth: glowStroke
-                )
-                .blur(radius: max(5, glowStroke * 0.45))
-                .opacity(0.88)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            // Continuous seamless bright blue inner glow around all 4 edges (Settings only)
+            if showEdgeGlow {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(
+                        EdgeControlTheme.accent.opacity(0.95),
+                        lineWidth: glowStroke
+                    )
+                    .blur(radius: max(5, glowStroke * 0.45))
+                    .opacity(0.88)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
 
             // Crisp outer hairline border
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -375,13 +386,12 @@ struct InteractiveTrackpadMap: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.45))
-        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+        .foregroundStyle(enabled ? (scheme == .dark ? Color.white : Color.black.opacity(0.85)) : Color.secondary.opacity(0.55))
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
         .frame(height: 22)
-        .background(Capsule().fill(Color.black.opacity(0.40)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
+        .background(Capsule().fill(scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.08)))
+        .overlay(Capsule().strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12), lineWidth: 0.7))
     }
 
     private func compactMediaBar(enabled: Bool) -> some View {
@@ -394,12 +404,11 @@ struct InteractiveTrackpadMap: View {
             Image(systemName: "forward.fill").font(.system(size: 8))
             Spacer()
         }
-        .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.45))
-        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+        .foregroundStyle(enabled ? (scheme == .dark ? Color.white : Color.black.opacity(0.85)) : Color.secondary.opacity(0.55))
         .frame(maxWidth: .infinity)
         .frame(height: 22)
-        .background(Capsule().fill(Color.black.opacity(0.40)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
+        .background(Capsule().fill(scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.08)))
+        .overlay(Capsule().strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12), lineWidth: 0.7))
     }
 
     private func compactVerticalSlider(
@@ -421,11 +430,10 @@ struct InteractiveTrackpadMap: View {
 
             GeometryReader { geo in
                 let h = max(1, geo.size.height)
-                let fillH = max(8, h * clamped)
                 ZStack(alignment: .bottom) {
                     Capsule()
                         .fill(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07))
-                    Capsule()
+                    Rectangle()
                         .fill(
                             LinearGradient(
                                 colors: [topColor, bottomColor],
@@ -433,16 +441,21 @@ struct InteractiveTrackpadMap: View {
                                 endPoint: .bottom
                             )
                         )
-                        .frame(height: fillH)
+                        .frame(height: h * clamped)
                         .overlay(alignment: .top) {
-                            Capsule()
-                                .fill(Color.white.opacity(0.92))
-                                .frame(width: 8, height: 2)
-                                .padding(.top, 3)
+                            if clamped > 0.08 {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.92))
+                                    .frame(width: 8, height: 2)
+                                    .padding(.top, 3)
+                            }
                         }
+                }
+                .clipShape(Capsule())
+                .overlay(
                     Capsule()
                         .strokeBorder(scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10), lineWidth: 0.6)
-                }
+                )
             }
             .frame(width: 17)
 
@@ -456,19 +469,26 @@ struct InteractiveTrackpadMap: View {
 
     private func cornerBadge(for corner: TrackpadCorner) -> some View {
         let action = settings.action(for: corner)
+        let greyFill = scheme == .dark
+            ? Color.white.opacity(action == .doNothing ? 0.06 : 0.13)
+            : Color.black.opacity(action == .doNothing ? 0.05 : 0.09)
+        let border = scheme == .dark
+            ? Color.white.opacity(action == .doNothing ? 0.12 : 0.22)
+            : Color.black.opacity(action == .doNothing ? 0.08 : 0.14)
+        let fg = scheme == .dark
+            ? Color.white.opacity(action == .doNothing ? 0.45 : 0.94)
+            : Color.black.opacity(action == .doNothing ? 0.40 : 0.85)
         return RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-            .fill(Color.black.opacity(action == .doNothing ? 0.32 : 0.48))
+            .fill(greyFill)
             .overlay(
                 RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                    .strokeBorder(Color.white.opacity(action == .doNothing ? 0.20 : 0.36), lineWidth: 0.75)
+                    .strokeBorder(border, lineWidth: 0.7)
             )
-            .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
             .frame(width: 22, height: 22)
             .overlay(
                 Image(systemName: action.symbolName)
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(action == .doNothing ? Color.white.opacity(0.55) : Color.white)
-                    .shadow(color: .black.opacity(0.6), radius: 1.5, y: 1)
+                    .foregroundStyle(fg)
             )
     }
 }

@@ -11,6 +11,7 @@ struct MenuBarPanelView: View {
     var onRefreshLevels: () -> Void
     var onOpenLoginSettings: (Bool) -> Void
     var onShowAccessibilityGuide: () -> Void = {}
+    var onShowSetupGuide: () -> Void = {}
 
     var body: some View {
         ZStack {
@@ -33,7 +34,8 @@ struct MenuBarPanelView: View {
                         onOpenCorners: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .corners } },
                         onRefreshPermissions: onRefreshPermissions,
                         onOpenLoginSettings: onOpenLoginSettings,
-                        onShowAccessibilityGuide: onShowAccessibilityGuide
+                        onShowAccessibilityGuide: onShowAccessibilityGuide,
+                        onShowSetupGuide: onShowSetupGuide
                     )
                 case .corners:
                     CornerPickerView(
@@ -64,8 +66,8 @@ struct MenuBarPanelView: View {
                 permissionIntroCard
             }
             Group {
-                trackpadCard
-                quickTileGrid
+                InteractiveTrackpadMap(settings: settings, live: live, showEdgeGlow: false)
+                presetTileGrid
                 VStack(spacing: 8) {
                     CapsuleSlider(
                         icon: "waveform.path.ecg",
@@ -252,6 +254,50 @@ struct MenuBarPanelView: View {
         .frame(height: 30)
         .glassCard(cornerRadius: 999)
         .opacity(enabled ? 1 : 0.45)
+    }
+
+    private var presetTileGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            ForEach(EdgePreset.allCases) { preset in
+                let isSelected = settings.selectedPreset == preset
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        settings.applyPreset(preset)
+                    }
+                    SystemController.shared.performHaptic(settings.hapticStrength)
+                } label: {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(isSelected ? preset.accentColor : Color.gray.opacity(0.32))
+                            .frame(width: 26, height: 26)
+                            .overlay(
+                                Image(systemName: preset.symbolName)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            )
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(preset.title)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text(preset.subtitle)
+                                .font(.system(size: 9))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 8)
+                    .glassCard(cornerRadius: 14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(isSelected ? preset.accentColor.opacity(0.85) : Color.clear, lineWidth: 1.3)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private var quickTileGrid: some View {

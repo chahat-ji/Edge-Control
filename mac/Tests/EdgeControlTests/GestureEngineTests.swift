@@ -44,11 +44,77 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertEqual(GestureEngine.stepMultiplier(preciseSliding: true, fineControlEnabled: false, shiftHeld: false, optionHeld: false), 0.25)
     }
 
-    func testFourteenCornerActionsPresent() {
-        XCTAssertEqual(CornerAction.allCases.count, 14)
+    func testSixteenCornerActionsPresent() {
+        XCTAssertEqual(CornerAction.allCases.count, 16)
+        XCTAssertTrue(CornerAction.allCases.contains(.nextTrack))
+        XCTAssertTrue(CornerAction.allCases.contains(.previousTrack))
         XCTAssertTrue(CornerAction.allCases.contains(.customShortcut))
         XCTAssertTrue(CornerAction.allCases.contains(.openApp))
         XCTAssertTrue(CornerAction.allCases.contains(.openURL))
+    }
+
+    func testSwipeStrictnessGateAndDeadzone() {
+        // Noise deadzone (< 0.8%): stays pending even at 45 degrees
+        XCTAssertEqual(
+            GestureEngine.evaluateSlideGate(edge: .top, dx: 0.004, dy: 0.004, strictness: .strict),
+            .pending
+        )
+        // Strict (0–10°, 10%): leaving cone at 6% cancels immediately
+        XCTAssertEqual(
+            GestureEngine.evaluateSlideGate(edge: .top, dx: 0.0564, dy: 0.0205, strictness: .strict), // ~20° at 6%
+            .cancel
+        )
+        // Strict: straight 8% still pending
+        XCTAssertEqual(
+            GestureEngine.evaluateSlideGate(edge: .top, dx: 0.08, dy: 0.002, strictness: .strict),
+            .pending
+        )
+        // Strict: straight 10.5% engages
+        XCTAssertEqual(
+            GestureEngine.evaluateSlideGate(edge: .top, dx: 0.105, dy: 0.005, strictness: .strict),
+            .engage
+        )
+        // Balanced (0–30°, 6%): 20° at 6.5% engages, 35° at 6.5% cancels
+        XCTAssertEqual(
+            GestureEngine.evaluateSlideGate(edge: .left, dx: 0.0222, dy: 0.0611, strictness: .balanced),
+            .engage
+        )
+        XCTAssertEqual(
+            GestureEngine.evaluateSlideGate(edge: .right, dx: 0.0373, dy: 0.0532, strictness: .balanced),
+            .cancel
+        )
+        // Relaxed (0–60°, 6%): 50° at 6.5% engages, 65° at 6.5% cancels
+        XCTAssertEqual(
+            GestureEngine.evaluateSlideGate(edge: .bottom, dx: 0.0418, dy: 0.0498, strictness: .relaxed),
+            .engage
+        )
+        XCTAssertEqual(
+            GestureEngine.evaluateSlideGate(edge: .bottom, dx: 0.0275, dy: 0.0589, strictness: .relaxed),
+            .cancel
+        )
+    }
+
+    func testPresetsApplyExpectedDefaults() {
+        let s = AppSettings()
+        s.applyPreset(.bingeWatcher)
+        XCTAssertTrue(s.swapTopBottom)
+        XCTAssertTrue(s.slideToSeek)
+        XCTAssertEqual(s.swipeStrictness, .balanced)
+        XCTAssertEqual(s.action(for: .topLeft), .previousTrack)
+        XCTAssertEqual(s.action(for: .topRight), .nextTrack)
+
+        s.applyPreset(.study)
+        XCTAssertEqual(s.action(for: .topLeft), .openURL)
+        XCTAssertEqual(s.customURL(for: .topLeft), "https://www.youtube.com")
+
+        s.applyPreset(.ai)
+        XCTAssertEqual(s.customURL(for: .topLeft), "https://claude.ai")
+        XCTAssertEqual(s.customURL(for: .topRight), "https://chatgpt.com")
+
+        s.applyPreset(.productive)
+        XCTAssertEqual(s.swipeStrictness, .strict)
+        XCTAssertEqual(s.action(for: .topLeft), .openApp)
+        XCTAssertEqual(s.action(for: .topRight), .openApp)
     }
 
     func testTopMiddleHUDOriginCentersHorizontally() {

@@ -40,6 +40,8 @@ public enum CornerAction: String, CaseIterable, Identifiable {
     case toggleDarkMode
     case screenshotSelection
     case playPause
+    case nextTrack
+    case previousTrack
     case customShortcut
     case openApp
     case openURL
@@ -59,6 +61,8 @@ public enum CornerAction: String, CaseIterable, Identifiable {
         case .toggleDarkMode: return "Dark mode"
         case .screenshotSelection: return "Screenshot"
         case .playPause: return "Play / Pause"
+        case .nextTrack: return "Next track"
+        case .previousTrack: return "Previous track"
         case .customShortcut: return "Shortcut"
         case .openApp: return "Open app"
         case .openURL: return "Open URL"
@@ -78,6 +82,8 @@ public enum CornerAction: String, CaseIterable, Identifiable {
         case .toggleDarkMode: return "circle.lefthalf.filled"
         case .screenshotSelection: return "camera.viewfinder"
         case .playPause: return "playpause"
+        case .nextTrack: return "forward.end.fill"
+        case .previousTrack: return "backward.end.fill"
         case .customShortcut: return "command"
         case .openApp: return "app.badge"
         case .openURL: return "link"
@@ -294,6 +300,100 @@ public enum ActiveArea: String, CaseIterable, Identifiable {
     }
 }
 
+public enum SwipeStrictness: String, CaseIterable, Identifiable {
+    case relaxed
+    case balanced
+    case strict
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .relaxed: return "Relaxed"
+        case .balanced: return "Balanced"
+        case .strict: return "Strict"
+        }
+    }
+
+    public var maxAngleDegrees: Float {
+        switch self {
+        case .relaxed: return 60.0
+        case .balanced: return 30.0
+        case .strict: return 10.0
+        }
+    }
+
+    public var minTravel: Float {
+        switch self {
+        case .relaxed: return 0.06
+        case .balanced: return 0.06
+        case .strict: return 0.10
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .relaxed: return "Forgiving · easy edge swipes"
+        case .balanced: return "Recommended · everyday balance"
+        case .strict: return "Fewer accidents · deliberate swipes"
+        }
+    }
+}
+
+public enum EdgePreset: String, CaseIterable, Identifiable {
+    case bingeWatcher
+    case productive
+    case study
+    case ai
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .bingeWatcher: return "Binge Watcher"
+        case .productive: return "Productive"
+        case .study: return "Study"
+        case .ai: return "AI"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .bingeWatcher: return "Seek top · Prev/Next corners"
+        case .productive: return "Strict · Word & Excel corners"
+        case .study: return "Seek top · YouTube & Notes"
+        case .ai: return "Claude & ChatGPT corners"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .bingeWatcher: return "Left: Brightness · Right: Volume · Top: Seek · Bottom: Key light · Corners: Prev / Next / Mute / Play-Pause"
+        case .productive: return "Left: Brightness · Right: Volume · Top: Key light · Corners: Word / Excel (or set your apps) / Lock / Screenshot"
+        case .study: return "Left: Brightness · Right: Volume · Top: Seek · Corners: YouTube / Screenshot / Lock / Play-Pause"
+        case .ai: return "Left: Brightness · Right: Volume · Top: Key light · Corners: Claude / ChatGPT / Screenshot / Play-Pause"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .bingeWatcher: return "popcorn.fill"
+        case .productive: return "briefcase.fill"
+        case .study: return "book.fill"
+        case .ai: return "sparkles"
+        }
+    }
+
+    public var accentColor: Color {
+        switch self {
+        case .bingeWatcher: return Color(red: 0.96, green: 0.42, blue: 0.34)
+        case .productive: return Color(red: 0.25, green: 0.65, blue: 1.00)
+        case .study: return Color(red: 0.20, green: 0.80, blue: 0.58)
+        case .ai: return Color(red: 0.72, green: 0.48, blue: 1.00)
+        }
+    }
+}
+
 public enum ModifierGuard: String, CaseIterable, Identifiable {
     case none
     case fn
@@ -379,9 +479,11 @@ public final class AppSettings: ObservableObject {
     @AppStorage("edgeWidthPercent") public var edgeWidthPercent = 6.0
     @AppStorage("sensitivity") public var sensitivity = 2.0
     @AppStorage("swapSides") public var swapSides = false
-    @AppStorage("swapTopBottom") public var swapTopBottom = false
+    @AppStorage("swapTopBottom") public var swapTopBottom = true
     @AppStorage("activeArea") public var activeAreaRaw = ActiveArea.whole.rawValue
     @AppStorage("modifierGuard") public var modifierGuardRaw = ModifierGuard.none.rawValue
+    @AppStorage("swipeStrictness") public var swipeStrictnessRaw = SwipeStrictness.balanced.rawValue
+    @AppStorage("selectedPreset") public var selectedPresetRaw = EdgePreset.bingeWatcher.rawValue
 
     // While sliding
     @AppStorage("holdPointer") public var holdPointer = true
@@ -395,7 +497,7 @@ public final class AppSettings: ObservableObject {
     @AppStorage("palmSizeThreshold") public var palmSizeThreshold = 1.6
 
     // Media strip
-    @AppStorage("slideToSeek") public var slideToSeek = false
+    @AppStorage("slideToSeek") public var slideToSeek = true
     @AppStorage("seekSecondsPerSwipe") public var seekSecondsPerSwipe = 120.0
     @AppStorage("mediaDoubleTapMiddle") public var mediaDoubleTapMiddle = true
 
@@ -416,6 +518,7 @@ public final class AppSettings: ObservableObject {
     @AppStorage("openAtLogin") public var openAtLogin = false
     @AppStorage("autoCheckUpdates") public var autoCheckUpdates = true
     @AppStorage("didSeePermissionIntro") public var didSeePermissionIntro = false
+    @AppStorage("didCompleteOnboarding") public var didCompleteOnboarding = false
     @AppStorage("lastSeenAccessibilityGuideBuild") public var lastSeenAccessibilityGuideBuild = ""
 
     public static var currentBuildID: String {
@@ -432,6 +535,77 @@ public final class AppSettings: ObservableObject {
     public var modifierGuard: ModifierGuard {
         get { ModifierGuard(rawValue: modifierGuardRaw) ?? .none }
         set { modifierGuardRaw = newValue.rawValue; objectWillChange.send() }
+    }
+
+    public var swipeStrictness: SwipeStrictness {
+        get { SwipeStrictness(rawValue: swipeStrictnessRaw) ?? .balanced }
+        set { swipeStrictnessRaw = newValue.rawValue; objectWillChange.send() }
+    }
+
+    public var selectedPreset: EdgePreset {
+        get { EdgePreset(rawValue: selectedPresetRaw) ?? .bingeWatcher }
+        set { selectedPresetRaw = newValue.rawValue; objectWillChange.send() }
+    }
+
+    private static func existingAppPath(_ candidates: [String]) -> String? {
+        candidates.first { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    public func applyPreset(_ preset: EdgePreset) {
+        selectedPresetRaw = preset.rawValue
+        leftEnabled = true
+        rightEnabled = true
+        topEnabled = true
+        bottomEnabled = true
+        swapSides = false
+        cornersEnabled = true
+        holdPointer = true
+
+        switch preset {
+        case .bingeWatcher:
+            swapTopBottom = true
+            slideToSeek = true
+            seekSecondsPerSwipe = 120.0
+            swipeStrictnessRaw = SwipeStrictness.balanced.rawValue
+            setAction(.previousTrack, for: .topLeft)
+            setAction(.nextTrack, for: .topRight)
+            setAction(.mute, for: .bottomLeft)
+            setAction(.playPause, for: .bottomRight)
+
+        case .productive:
+            swapTopBottom = false
+            slideToSeek = false
+            swipeStrictnessRaw = SwipeStrictness.strict.rawValue
+            setAction(.openApp, for: .topLeft)
+            setCustomAppPath(Self.existingAppPath(["/Applications/Microsoft Word.app", "/Applications/Pages.app"]), for: .topLeft)
+            setAction(.openApp, for: .topRight)
+            setCustomAppPath(Self.existingAppPath(["/Applications/Microsoft Excel.app", "/Applications/Numbers.app"]), for: .topRight)
+            setAction(.lockScreen, for: .bottomLeft)
+            setAction(.screenshotSelection, for: .bottomRight)
+
+        case .study:
+            swapTopBottom = true
+            slideToSeek = true
+            seekSecondsPerSwipe = 90.0
+            swipeStrictnessRaw = SwipeStrictness.balanced.rawValue
+            setAction(.openURL, for: .topLeft)
+            setCustomURL("https://www.youtube.com", for: .topLeft)
+            setAction(.screenshotSelection, for: .topRight)
+            setAction(.lockScreen, for: .bottomLeft)
+            setAction(.playPause, for: .bottomRight)
+
+        case .ai:
+            swapTopBottom = false
+            slideToSeek = true
+            swipeStrictnessRaw = SwipeStrictness.balanced.rawValue
+            setAction(.openURL, for: .topLeft)
+            setCustomURL("https://claude.ai", for: .topLeft)
+            setAction(.openURL, for: .topRight)
+            setCustomURL("https://chatgpt.com", for: .topRight)
+            setAction(.screenshotSelection, for: .bottomLeft)
+            setAction(.playPause, for: .bottomRight)
+        }
+        objectWillChange.send()
     }
 
     public var hapticStrength: HapticStrength {
@@ -597,6 +771,12 @@ public final class LiveState: ObservableObject {
     @Published public var activeEdge: TrackpadEdge?
     @Published public var activeStatusText = "Slide an edge"
     @Published public var connectedTrackpadCount = 0
+
+    // Live finger tracking exclusively for the Setup Guide window (disabled during normal use)
+    @Published public var trackGuideFingers = false
+    @Published public var guideFingerActive = false
+    @Published public var guideFingerX: Float = 0.5
+    @Published public var guideFingerY: Float = 0.5
 
     public init() {}
 }

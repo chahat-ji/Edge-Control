@@ -12,6 +12,7 @@ struct SettingsView: View {
     var onRefreshPermissions: () -> Void
     var onOpenLoginSettings: (Bool) -> Void
     var onShowAccessibilityGuide: () -> Void = {}
+    var onShowSetupGuide: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 8) {
@@ -106,6 +107,16 @@ struct SettingsView: View {
                             toggleRow(title: "Swap sides", subtitle: "Volume left, brightness right", isOn: $settings.swapSides)
                             divider
                             toggleRow(title: "Swap top & bottom", subtitle: "Media top, key light bottom", isOn: $settings.swapTopBottom)
+                            divider
+                            pickerRow(title: "Swipe strictness", subtitle: settings.swipeStrictness.subtitle) {
+                                Picker("", selection: $settings.swipeStrictnessRaw) {
+                                    ForEach(SwipeStrictness.allCases) { level in
+                                        Text(level.label).tag(level.rawValue)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 118)
+                            }
                             divider
                             pickerRow(title: "Active area", subtitle: "Where a slide may start") {
                                 Picker("", selection: $settings.activeAreaRaw) {
@@ -218,6 +229,23 @@ struct SettingsView: View {
                             )
                             divider
                             toggleRow(title: "Automatic updates", subtitle: "Check for new versions on launch", isOn: $settings.autoCheckUpdates)
+                            divider
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Setup Guide")
+                                        .font(.system(size: 12, weight: .medium))
+                                    Text("Animated walkthrough & presets")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Replay") {
+                                    onShowSetupGuide()
+                                }
+                                .controlSize(.small)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
                             divider
                             HStack {
                                 VStack(alignment: .leading, spacing: 1) {

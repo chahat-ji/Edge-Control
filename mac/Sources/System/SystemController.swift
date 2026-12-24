@@ -66,6 +66,7 @@ public final class SystemController {
     private var seekStdin: FileHandle?
     private var seekStdoutBuffer = Data()
     private var pendingToggleCompletion: ((NowPlayingSnapshot) -> Void)?
+    private var toggleGeneration: UInt64 = 0
     private var _latestNowPlaying = NowPlayingSnapshot()
     public var latestNowPlaying: NowPlayingSnapshot {
         seekLock.lock()
@@ -399,26 +400,134 @@ public final class SystemController {
         completion(nil)
     }
 
+    // MARK: - Focus-First Media Resolver
+
+    private static let targetedMediaBundles: Set<String> = [
+        "com.colliderli.iina",
+        "com.apple.QuickTimePlayerX",
+        "com.apple.Music",
+        "com.spotify.client"
+    ]
+
+    public func frontmostMediaKey() -> String {
+        NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "__global__"
+    }
+
+    private func focusedMediaBundleID() -> String? {
+        guard let bid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+              Self.targetedMediaBundles.contains(bid) else {
+            return nil
+        }
+        return bid
+    }
+
+    @discardableResult
+    private func runAppleScript(_ source: String) -> String? {
+        var error: NSDictionary?
+        let script = NSAppleScript(source: source)
+        let result = script?.executeAndReturnError(&error)
+        if error != nil { return nil }
+        return result?.stringValue
+    }
+
+    private func toggleTargetedApp(_ bundleID: String, fallbackIsPlaying: Bool, completion: @escaping (NowPlayingSnapshot) -> Void) {
+        seekQueue.async { [weak self] in
+            guard let self else { return }
+            let script: String?
+            let titleScript: String?
+            switch bundleID {
+            case "com.apple.Music":
+                script = "tell application \"Music\" to playpause\ndelay 0.12\ntell application \"Music\" to if player state is playing then return \"playing\" else return \"paused\""
+                titleScript = "tell application \"Music\" to return name of current track"
+            case "com.spotify.client":
+                script = "tell application \"Spotify\" to playpause\ndelay 0.12\ntell application \"Spotify\" to if player state is playing then return \"playing\" else return \"paused\""
+                titleScript = "tell application \"Spotify\" to return name of current track"
+            case "com.apple.QuickTimePlayerX":
+                script = "tell application \"QuickTime Player\" to if (count of documents) > 0 then\nif playing of front document then\npause front document\nreturn \"paused\"\nelse\nplay front document\nreturn \"playing\"\nend if\nend if"
+                titleScript = "tell application \"QuickTime Player\" to if (count of documents) > 0 then return name of front document"
+            case "com.colliderli.iina":
+                // IINA supports standard Space toggle when frontmost
+                script = nil
+                titleScript = nil
+            default:
+                script = nil
+                titleScript = nil
+            }
+
+            if let script, let state = self.runAppleScript(script) {
+                let title = titleScript.flatMap { self.runAppleScript($0) } ?? ""
+                let snap = NowPlayingSnapshot(title: title, artist: "", duration: 0, elapsed: 0, isPlaying: state == "playing", artwork: nil)
+                self.seekLock.lock()
+                self._latestNowPlaying = snap
+                self.seekLock.unlock()
+                completion(snap)
+                return
+            }
+
+            // Fallback for IINA when frontmost: post Space key directly if trusted
+            if bundleID == "com.colliderli.iina" && AXIsProcessTrusted() {
+                self.postKeyCombo(keyCode: 49, flags: [])
+                var snap = self.latestNowPlaying
+                snap.title = snap.title.isEmpty ? "IINA" : snap.title
+                snap.isPlaying = !fallbackIsPlaying
+                completion(snap)
+                return
+            }
+
+            self.sendSeekHelperLine("TOGGLE\n")
+        }
+    }
+
+    private func skipTargetedApp(_ bundleID: String, forward: Bool) -> Bool {
+        let script: String?
+        switch bundleID {
+        case "com.apple.Music":
+            script = forward ? "tell application \"Music\" to next track" : "tell application \"Music\" to previous track"
+        case "com.spotify.client":
+            script = forward ? "tell application \"Spotify\" to next track" : "tell application \"Spotify\" to previous track"
+        case "com.apple.QuickTimePlayerX":
+            script = forward ? "tell application \"QuickTime Player\" to if (count of documents) > 0 then set current time of front document to (current time of front document) + 10" : "tell application \"QuickTime Player\" to if (count of documents) > 0 then set current time of front document to max(0, (current time of front document) - 10)"
+        default:
+            script = nil
+        }
+        guard let script else { return false }
+        return runAppleScript(script) != nil
+    }
+
     /// Reads current playing state via Apple-signed `seek_helper.swift` (MediaRemote),
-    /// toggles play/pause, and reports the updated NowPlayingSnapshot (`isPlaying` + artwork).
+    /// prioritizes the focused media app, toggles play/pause, and reports the VERIFIED state.
     public func togglePlayPause(fallbackIsPlaying: Bool, completion: @escaping (NowPlayingSnapshot) -> Void) {
+        if let bid = focusedMediaBundleID() {
+            toggleTargetedApp(bid, fallbackIsPlaying: fallbackIsPlaying, completion: completion)
+            return
+        }
+
         seekLock.lock()
+        toggleGeneration &+= 1
+        let gen = toggleGeneration
         pendingToggleCompletion = completion
+        let helperAlive = (seekProcess?.isRunning == true && seekStdin != nil)
         seekLock.unlock()
 
         sendSeekHelperLine("TOGGLE\n")
 
-        // Fallback if helper doesn't reply quickly (e.g., no active media session)
-        DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.38) { [weak self] in
+        // Only fire a fallback toggle if seek_helper isn't running — avoids double-toggling
+        // and inverted play/pause icons caused by racing the helper response.
+        DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.55) { [weak self] in
             guard let self else { return }
             self.seekLock.lock()
-            let cb = self.pendingToggleCompletion
+            guard self.toggleGeneration == gen, let cb = self.pendingToggleCompletion else {
+                self.seekLock.unlock()
+                return
+            }
             self.pendingToggleCompletion = nil
+            let stillAlive = (self.seekProcess?.isRunning == true && self.seekStdin != nil)
             var snap = self._latestNowPlaying
             self.seekLock.unlock()
-            guard let cb else { return }
-            self.playPause()
-            snap.isPlaying = !fallbackIsPlaying
+            if !helperAlive && !stillAlive {
+                self.playPause()
+                snap.isPlaying = !fallbackIsPlaying
+            }
             cb(snap)
         }
     }
@@ -428,6 +537,9 @@ public final class SystemController {
     }
 
     public func skipTrack(forward: Bool) {
+        if let bid = focusedMediaBundleID(), skipTargetedApp(bid, forward: forward) {
+            return
+        }
         if sendMediaRemoteCommand(forward ? Self.kMRNextTrack : Self.kMRPreviousTrack) {
             return
         }
@@ -754,6 +866,12 @@ public final class SystemController {
             return true
         case .playPause:
             playPause()
+            return true
+        case .nextTrack:
+            skipTrack(forward: true)
+            return true
+        case .previousTrack:
+            skipTrack(forward: false)
             return true
         case .customShortcut:
             guard let corner, let shortcut = settings.customShortcut(for: corner) else { return false }

@@ -4,7 +4,6 @@ import SwiftUI
 
 private final class AccessibilityGuideModel: ObservableObject {
     @Published var stepIndex: Int = 0
-    @Published var pulse: Bool = false
     private var timer: Timer?
 
     static let stepCount = 4
@@ -16,8 +15,8 @@ private final class AccessibilityGuideModel: ObservableObject {
     func startAutoPlay() {
         stopAutoPlay()
         timer = Timer.scheduledTimer(withTimeInterval: 3.4, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            withAnimation(.easeInOut(duration: 0.24)) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
                 self.stepIndex = (self.stepIndex + 1) % Self.stepCount
             }
         }
@@ -30,18 +29,14 @@ private final class AccessibilityGuideModel: ObservableObject {
 
     func select(_ index: Int) {
         stopAutoPlay()
-        withAnimation(.easeInOut(duration: 0.2)) {
-            stepIndex = (index + Self.stepCount) % Self.stepCount
-        }
+        stepIndex = (index + Self.stepCount) % Self.stepCount
     }
 
     func next() { select(stepIndex + 1) }
     func prev() { select(stepIndex - 1) }
 
     func replay() {
-        withAnimation(.easeInOut(duration: 0.2)) {
-            stepIndex = 0
-        }
+        stepIndex = 0
         startAutoPlay()
     }
 
@@ -53,9 +48,10 @@ private final class AccessibilityGuideModel: ObservableObject {
 /// Native macOS 27-style animated slideshow guiding users to remove (`−`) and re-add (`+`)
 /// Edge Control in Privacy & Security -> Device Control and Data Access (Accessibility).
 struct AccessibilityGuideView: View {
-    @ObservedObject private var model = AccessibilityGuideModel()
+    @StateObject private var model = AccessibilityGuideModel()
+    var isInitialSetup: Bool = false
     var onOpenSettings: () -> Void
-    var onClose: () -> Void
+    var onOpenApp: () -> Void
 
     private let stepTitles = [
         "1. Remove the old Edge Control entry",
@@ -72,37 +68,39 @@ struct AccessibilityGuideView: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 18) {
             // Header
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(EdgeControlTheme.accent.opacity(0.18))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(EdgeControlTheme.accent.opacity(0.38), lineWidth: 0.9)
                     )
-                    .frame(width: 42, height: 42)
+                    .frame(width: 44, height: 44)
                     .overlay(
                         Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 21, weight: .semibold))
                             .foregroundStyle(EdgeControlTheme.accent)
                     )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Re-enable Device Control Access")
-                            .font(.system(size: 15, weight: .bold))
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .center) {
+                        Text(isInitialSetup ? "Enable Device Control Access" : "Re-enable Device Control Access")
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.white)
                         Spacer()
-                        Text("After Update")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.8))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                        Text(isInitialSetup ? "Final Step" : "After Update")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.82))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3.5)
                             .background(Capsule().fill(Color.white.opacity(0.11)))
                     }
-                    Text("macOS resets permission after each update. Re-enable it in Device Control and Data Access (Accessibility) for pointer freeze, custom shortcuts, and native macOS OSD.")
-                        .font(.system(size: 11.5))
+                    Text(isInitialSetup
+                         ? "Grant access in Device Control and Data Access (Accessibility) for pointer freeze, custom shortcuts, and native macOS OSD."
+                         : "macOS resets permission after each update. Re-enable it in Device Control and Data Access (Accessibility) for pointer freeze, custom shortcuts, and native macOS OSD.")
+                        .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.70))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -112,12 +110,14 @@ struct AccessibilityGuideView: View {
             ZStack {
                 if model.stepIndex == 2 {
                     applicationsPickerScene
+                        .frame(width: 604, height: 272)
                 } else {
                     settingsScene(step: model.stepIndex)
+                        .frame(width: 604, height: 272)
                 }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 248)
+            .frame(width: 604, height: 272)
+            .clipped()
             .background(Color(red: 0.11, green: 0.114, blue: 0.133))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
@@ -126,22 +126,25 @@ struct AccessibilityGuideView: View {
             )
             .shadow(color: .black.opacity(0.38), radius: 14, y: 6)
 
-            // Step caption + controls
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
+            // Step caption + controls (fixed height so 1- vs 2-line captions never shift layout)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(stepTitles[model.stepIndex])
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
+                        .lineLimit(1)
                     Text(stepDescriptions[model.stepIndex])
-                        .font(.system(size: 11))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(2)
                 }
+                .frame(height: 42, alignment: .leading)
                 Spacer()
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
                     Button(action: { model.replay() }) {
                         Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .frame(width: 24, height: 24)
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 26, height: 26)
                             .background(Circle().fill(Color.white.opacity(0.10)))
                     }
                     .buttonStyle(.plain)
@@ -149,16 +152,16 @@ struct AccessibilityGuideView: View {
 
                     Button(action: { model.prev() }) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .frame(width: 24, height: 24)
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 26, height: 26)
                             .background(Circle().fill(Color.white.opacity(0.10)))
                     }
                     .buttonStyle(.plain)
 
                     Button(action: { model.next() }) {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .frame(width: 24, height: 24)
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 26, height: 26)
                             .background(Circle().fill(Color.white.opacity(0.10)))
                     }
                     .buttonStyle(.plain)
@@ -167,12 +170,12 @@ struct AccessibilityGuideView: View {
             }
 
             // Progress dots
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 Spacer()
                 ForEach(0..<AccessibilityGuideModel.stepCount, id: \.self) { i in
                     Capsule()
                         .fill(i == model.stepIndex ? EdgeControlTheme.accent : Color.white.opacity(0.25))
-                        .frame(width: i == model.stepIndex ? 20 : 6, height: 6)
+                        .frame(width: i == model.stepIndex ? 22 : 7, height: 7)
                         .onTapGesture { model.select(i) }
                 }
                 Spacer()
@@ -181,28 +184,27 @@ struct AccessibilityGuideView: View {
             Divider().overlay(Color.white.opacity(0.10))
 
             // Footer buttons
-            HStack {
-                Button("Later", action: onClose)
+            HStack(spacing: 10) {
+                Button("Open App Anyway", action: onOpenApp)
                     .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.75))
                 Spacer()
-                Button("Done", action: onClose)
-                    .controlSize(.regular)
+                if !isInitialSetup {
+                    Button("Done", action: onOpenApp)
+                        .controlSize(.large)
+                }
                 Button("Open Accessibility Settings", action: onOpenSettings)
                     .buttonStyle(.borderedProminent)
                     .tint(Color(red: 0.04, green: 0.52, blue: 1.0))
-                    .controlSize(.regular)
+                    .controlSize(.large)
             }
         }
-        .padding(20)
-        .frame(width: 600)
+        .padding(.horizontal, 28)
+        .padding(.top, 30)
+        .padding(.bottom, 26)
+        .frame(width: 660, height: 556, alignment: .top)
         .background(Color(red: 0.09, green: 0.10, blue: 0.13))
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
-                model.pulse = true
-            }
-        }
         .onDisappear {
             model.stopAutoPlay()
         }
@@ -326,10 +328,11 @@ struct AccessibilityGuideView: View {
                 }
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .padding(13)
+            .padding(15)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
@@ -430,8 +433,12 @@ struct AccessibilityGuideView: View {
                         .padding(.vertical, 4)
                         .background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.04, green: 0.52, blue: 1.0)))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 6)
-                                .strokeBorder(Color.white.opacity(model.pulse ? 0.9 : 0.2), lineWidth: 1.5)
+                            TimelineView(.animation) { timeline in
+                                let wave = 0.5 - 0.5 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi)
+                                RoundedRectangle(cornerRadius: 6)
+                                    .strokeBorder(Color.white.opacity(0.2 + wave * 0.7), lineWidth: 1.5)
+                            }
+                            .allowsHitTesting(false)
                         )
                 }
             }
@@ -485,11 +492,17 @@ struct AccessibilityGuideView: View {
                 .overlay(alignment: toggleOn ? .trailing : .leading) {
                     Circle().fill(.white).frame(width: 12, height: 12).padding(2)
                 }
-                .overlay(
-                    Capsule()
-                        .strokeBorder(EdgeControlTheme.accent.opacity(pulseToggle && model.pulse ? 0.95 : 0), lineWidth: 2)
-                        .scaleEffect(pulseToggle && model.pulse ? 1.25 : 1.0)
-                )
+                .overlay {
+                    if pulseToggle {
+                        TimelineView(.animation) { timeline in
+                            let wave = 0.5 - 0.5 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi)
+                            Capsule()
+                                .strokeBorder(EdgeControlTheme.accent.opacity(wave * 0.95), lineWidth: 2)
+                                .scaleEffect(1.0 + wave * 0.25)
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -502,11 +515,17 @@ struct AccessibilityGuideView: View {
             .foregroundStyle(.white.opacity(highlight == nil ? 0.45 : 1))
             .frame(width: 20, height: 20)
             .background(RoundedRectangle(cornerRadius: 4).fill(highlight?.opacity(0.28) ?? .clear))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(highlight?.opacity(model.pulse ? 0.95 : 0.5) ?? .clear, lineWidth: 1.4)
-                    .scaleEffect(highlight != nil && model.pulse ? 1.22 : 1.0)
-            )
+            .overlay {
+                if let highlight {
+                    TimelineView(.animation) { timeline in
+                        let wave = 0.5 - 0.5 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi)
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(highlight.opacity(0.5 + wave * 0.45), lineWidth: 1.4)
+                            .scaleEffect(1.0 + wave * 0.22)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
     }
 
     private func edgeAppIcon(size: CGFloat) -> some View {

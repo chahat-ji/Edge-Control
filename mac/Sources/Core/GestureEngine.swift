@@ -36,7 +36,9 @@ public final class GestureEngine {
     private var didLockCursor = false
     private var didHitLimitThisTouch = false
     private var seekTotalSeconds: Double = 0
-    private var lastKnownPlaying = false
+    private var lastKnownPlayingByApp: [String: Bool] = [:]
+    private var lastGuideFingerUpdate: TimeInterval = 0
+    private var lastGuideFingerWasActive = false
 
     // Double-tap tracking (corners + bottom media middle)
     private var lastCornerTap: (corner: TrackpadCorner, time: TimeInterval)?
@@ -46,8 +48,14 @@ public final class GestureEngine {
     private static let doubleTapInterval: TimeInterval = 0.40
     private static let tapMoveTolerance: Float = 0.06
     private static let mediaSwipeThreshold: Float = 0.14
-    private static let slideEngageThreshold: Float = 0.016
+    public static let angleCheckDeadzone: Float = 0.008
     private static let minTickInterval: TimeInterval = 0.032
+
+    public enum SlideGateResult: Equatable {
+        case pending
+        case engage
+        case cancel
+    }
 
     public init(
         settings: AppSettings,
@@ -104,6 +112,31 @@ public final class GestureEngine {
         return nil
     }
 
+    public static func evaluateSlideGate(
+        edge: TrackpadEdge,
+        dx: Float,
+        dy: Float,
+        strictness: SwipeStrictness
+    ) -> SlideGateResult {
+        let along: Float
+        let perp: Float
+        switch edge {
+        case .left, .right:
+            along = abs(dy)
+            perp = abs(dx)
+        case .top, .bottom:
+            along = abs(dx)
+            perp = abs(dy)
+        }
+        let travel = hypot(along, perp)
+        guard travel >= angleCheckDeadzone else { return .pending }
+
+        let angleDegrees = atan2(perp, along) * (180.0 / .pi)
+        guard angleDegrees <= strictness.maxAngleDegrees else { return .cancel }
+
+        return travel >= strictness.minTravel ? .engage : .pending
+    }
+
     public static func isMovingAlongEdge(_ edge: TrackpadEdge, dx: Float, dy: Float) -> Bool {
         let adx = abs(dx)
         let ady = abs(dy)
@@ -158,6 +191,37 @@ public final class GestureEngine {
                 touchingCount += 1
                 activeIndex = Int32(i)
             }
+        }
+
+        // Live finger position feed exclusively while Setup Guide window is open
+        if live.trackGuideFingers {
+            let now = ProcessInfo.processInfo.systemUptime
+            if touchingCount >= 1 && activeIndex >= 0 {
+                let c = touches[Int(activeIndex)]
+                let fx = max(0, min(1, c.normalized.position.x))
+                let fy = max(0, min(1, c.normalized.position.y))
+                if !lastGuideFingerWasActive || now - lastGuideFingerUpdate >= 0.016 {
+                    lastGuideFingerUpdate = now
+                    lastGuideFingerWasActive = true
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.live.guideFingerX = fx
+                        self.live.guideFingerY = fy
+                        if !self.live.guideFingerActive {
+                            self.live.guideFingerActive = true
+                        }
+                    }
+                }
+            } else if lastGuideFingerWasActive {
+                lastGuideFingerWasActive = false
+                DispatchQueue.main.async { [weak self] in
+                    self?.live.guideFingerActive = false
+                }
+            }
+            // Pause real gesture processing while the Setup Guide is open to prevent double-triggering.
+            if trackedID != -1 { endCurrentTouch() }
+            ignoredID = -1
+            return
         }
 
         // Palm rejection: ignore multi-finger touches
@@ -273,14 +337,15 @@ public final class GestureEngine {
         let totalDY = t.y - startY
 
         if !engagedSlide {
-            let movement = max(abs(totalDX), abs(totalDY))
-            guard movement >= Self.slideEngageThreshold else { return }
-
-            // Must move predominantly ALONG the edge, not inward toward the trackpad center
-            guard Self.isMovingAlongEdge(edge, dx: totalDX, dy: totalDY) else {
+            switch Self.evaluateSlideGate(edge: edge, dx: totalDX, dy: totalDY, strictness: settings.swipeStrictness) {
+            case .pending:
+                return
+            case .cancel:
                 ignoredID = trackedID
                 endCurrentTouch()
                 return
+            case .engage:
+                break
             }
 
             let flags = NSEvent.modifierFlags
@@ -511,9 +576,10 @@ public final class GestureEngine {
     }
 
     private func triggerPlayPauseHUD(edge: TrackpadEdge?, performToggle: Bool) {
+        let appKey = system.frontmostMediaKey()
         let showSnap: (NowPlayingSnapshot) -> Void = { [weak self] snap in
             guard let self else { return }
-            self.lastKnownPlaying = snap.isPlaying
+            self.lastKnownPlayingByApp[appKey] = snap.isPlaying
             let label = snap.title.isEmpty ? (snap.isPlaying ? "Playing" : "Paused") : snap.title
             self.notifyHUD(
                 edge: edge,
@@ -527,8 +593,14 @@ public final class GestureEngine {
             )
         }
 
-        system.togglePlayPause(fallbackIsPlaying: lastKnownPlaying) { snap in
-            showSnap(snap)
+        let fallbackPlaying = lastKnownPlayingByApp[appKey] ?? false
+        if performToggle {
+            system.togglePlayPause(fallbackIsPlaying: fallbackPlaying) { snap in
+                showSnap(snap)
+            }
+        } else {
+            system.refreshNowPlaying()
+            showSnap(system.latestNowPlaying)
         }
     }
 
@@ -658,6 +730,38 @@ public final class GestureEngine {
 
         case .playPause:
             triggerPlayPauseHUD(edge: nil, performToggle: false)
+
+        case .nextTrack:
+            let snap = system.latestNowPlaying
+            notifyHUD(
+                edge: nil,
+                label: snap.title.isEmpty ? "Next" : snap.title,
+                value: 1.0,
+                symbol: "forward.fill",
+                kind: .media,
+                actionText: "Next",
+                artist: snap.artist,
+                artwork: snap.artwork
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.system.refreshNowPlaying()
+            }
+
+        case .previousTrack:
+            let snap = system.latestNowPlaying
+            notifyHUD(
+                edge: nil,
+                label: snap.title.isEmpty ? "Previous" : snap.title,
+                value: 0.0,
+                symbol: "backward.fill",
+                kind: .media,
+                actionText: "Previous",
+                artist: snap.artist,
+                artwork: snap.artwork
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.system.refreshNowPlaying()
+            }
 
         default:
             notifyHUD(edge: nil, label: action.label, value: 1.0, symbol: action.symbolName, kind: .media, actionText: "Done")
