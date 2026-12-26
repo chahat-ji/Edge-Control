@@ -19,7 +19,7 @@ namespace MotionPad
 
     public sealed class Updater
     {
-        public const string Repo = "chahat-ji/Edge-Control";
+        public const string Repo = "chahat-ji/motionpad";
 
         private const string TempName = "MotionPad.update.tmp";
         private static readonly Regex AssetRx = new Regex(@"^Motion-Pad-Windows-.*\.exe$",

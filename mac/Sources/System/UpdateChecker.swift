@@ -35,8 +35,8 @@ public final class UpdateChecker: ObservableObject {
         }
     }
 
-    private static let releaseRepo = "chahat-ji/Edge-Control"
-    private static let defaultBundleID = "com.local.edgecontrol"
+    private static let releaseRepo = "chahat-ji/motionpad"
+    private static let defaultBundleID = "com.local.motionpad"
 
     @Published public var status: Status = .idle
 

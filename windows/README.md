@@ -3,7 +3,7 @@
 Turn the edges and corners of your laptop's touchpad into controls: slide along the side edges
 for brightness and volume, use the bottom edge as a media strip, and double-tap corners for
 shortcuts. This is a Windows port of the macOS app
-[Motion Pad](https://github.com/chahat-ji/Edge-Control) by chahat-ji.
+[Motion Pad](https://github.com/chahat-ji/motionpad) by chahat-ji.
 
 ## What it does
 
@@ -117,7 +117,7 @@ file. Unexpected errors are logged to `%APPDATA%\MotionPad\error.log`.
 
 ## Credits and license
 
-Based on [Motion Pad for macOS](https://github.com/chahat-ji/Edge-Control) by **chahat-ji**,
+Based on [Motion Pad for macOS](https://github.com/chahat-ji/motionpad) by **chahat-ji**,
 released under the MIT License. This Windows port is also released under the MIT License.
 
 ```

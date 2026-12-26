@@ -2,13 +2,13 @@
 
 A tiny (~600 KB), zero-dependency native macOS 13.0+ menu bar utility in Swift and SwiftUI that turns your MacBook trackpad edges and corners into tactile controls for volume, brightness, keyboard backlight, media playback, and custom shortcuts.
 
-[![Download DMG](https://img.shields.io/badge/Download-Edge--Control.dmg-42B4FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Motion-Pad.dmg)
-[![Platform](https://img.shields.io/badge/macOS-13.0%2B-black)](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Motion-Pad.dmg)
+[![Download DMG](https://img.shields.io/badge/Download-Edge--Control.dmg-42B4FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/motionpad/raw/main/mac/releases/Motion-Pad.dmg)
+[![Platform](https://img.shields.io/badge/macOS-13.0%2B-black)](https://github.com/chahat-ji/motionpad/raw/main/mac/releases/Motion-Pad.dmg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](../LICENSE)
 
 ## Download & Install
 
-1. **[Direct Download: `Motion-Pad.dmg` (v1.3.4, ~1.4 MB) →](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Motion-Pad.dmg)**
+1. **[Direct Download: `Motion-Pad.dmg` (v1.3.4, ~1.4 MB) →](https://github.com/chahat-ji/motionpad/raw/main/mac/releases/Motion-Pad.dmg)**
 2. Open the `.dmg` and drag **Motion Pad.app** into your **Applications** folder.
 3. **First launch (required once):** Because this app is ad-hoc signed (not notarized with a paid Apple Developer account), macOS will show a warning: *"Apple could not verify 'Motion Pad' is free of malware..."*.
    - Click **Done** *(do **not** click Move to Trash)*.
@@ -49,8 +49,8 @@ A tiny (~600 KB), zero-dependency native macOS 13.0+ menu bar utility in Swift a
 Requires macOS 13+ and Swift 5.9+ (Command Line Tools or Xcode):
 
 ```bash
-git clone https://github.com/chahat-ji/Edge-Control.git
-cd Edge-Control/mac
+git clone https://github.com/chahat-ji/motionpad.git
+cd motionpad/mac
 
 # Build size-optimized Motion Pad.app (~608 KB)
 ./scripts/build_app.sh release
@@ -61,8 +61,8 @@ cd Edge-Control/mac
 
 ## Contributing & Feedback
 
-- **Report a bug:** [Open a bug report](https://github.com/chahat-ji/Edge-Control/issues/new?template=bug_report.md)
-- **Request a feature:** [Open a feature request](https://github.com/chahat-ji/Edge-Control/issues/new?template=feature_request.md)
+- **Report a bug:** [Open a bug report](https://github.com/chahat-ji/motionpad/issues/new?template=bug_report.md)
+- **Request a feature:** [Open a feature request](https://github.com/chahat-ji/motionpad/issues/new?template=feature_request.md)
 
 ## Credits & License
 

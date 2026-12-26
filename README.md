@@ -13,9 +13,9 @@ Tiny, zero-dependency, native apps for **macOS** and **Windows**.
 
 [![Website](https://img.shields.io/badge/Website-motionpad--pro.vercel.app-1996FF?style=for-the-badge&logo=vercel&logoColor=white)](https://motionpad-pro.vercel.app)
 &nbsp;&nbsp;
-[![Download for macOS](https://img.shields.io/badge/Download_for_macOS-.dmg_(v2.0.1)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/Edge-Control/releases/latest)
+[![Download for macOS](https://img.shields.io/badge/Download_for_macOS-.dmg_(v2.0.1)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/motionpad/releases/latest)
 &nbsp;&nbsp;
-[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-.exe_(v2.0.1)-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/chahat-ji/Edge-Control/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-.exe_(v2.0.1)-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/chahat-ji/motionpad/releases/latest)
 
 [![macOS 13+](https://img.shields.io/badge/macOS-13.0%2B-333333?style=flat-square)](mac/README.md)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11_(Precision_Touchpad)-0078D4?style=flat-square)](windows/README.md)
@@ -46,11 +46,11 @@ Tiny, zero-dependency, native apps for **macOS** and **Windows**.
 
 ## Download & Install
 
-Pick your platform below and grab the latest build from [**GitHub Releases**](https://github.com/chahat-ji/Edge-Control/releases/latest) or visit [**motionpad-pro.vercel.app**](https://motionpad-pro.vercel.app).
+Pick your platform below and grab the latest build from [**GitHub Releases**](https://github.com/chahat-ji/motionpad/releases/latest) or visit [**motionpad-pro.vercel.app**](https://motionpad-pro.vercel.app).
 
 ### 🍎 macOS (13.0+)
 
-1. Download **`Motion-Pad-vX.Y.Z.dmg`** from the [latest release](https://github.com/chahat-ji/Edge-Control/releases/latest) *(or grab the [direct DMG](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Motion-Pad.dmg))*.
+1. Download **`Motion-Pad-vX.Y.Z.dmg`** from the [latest release](https://github.com/chahat-ji/motionpad/releases/latest) *(or grab the [direct DMG](https://github.com/chahat-ji/motionpad/raw/main/mac/releases/Motion-Pad.dmg))*.
 2. Open the `.dmg` and drag **Motion Pad.app** into your **Applications** folder.
 3. **First launch (required once):** Because the app is ad-hoc signed (not notarized with a paid Apple Developer account), macOS will warn *"Apple could not verify 'Motion Pad' is free of malware…"*.
    - Click **Done** *(do **not** click Move to Trash)*.
@@ -68,7 +68,7 @@ Pick your platform below and grab the latest build from [**GitHub Releases**](ht
 
 > **Requirement:** A **Windows Precision Touchpad** *(check **Settings → Bluetooth & devices → Touchpad** — it should say "Your PC has a precision touchpad")*. Older non-precision Synaptics/Elan drivers are not supported.
 
-1. Download **`Motion-Pad-Windows-vX.Y.Z.exe`** from the [latest release](https://github.com/chahat-ji/Edge-Control/releases/latest).
+1. Download **`Motion-Pad-Windows-vX.Y.Z.exe`** from the [latest release](https://github.com/chahat-ji/motionpad/releases/latest).
 2. Move it to a **folder you own** (for example, `Documents\Motion Pad` or your Desktop — **avoid `Program Files`** so the built-in updater can update it in place).
 3. Double-click **`Motion-Pad-Windows-vX.Y.Z.exe`** — no installer required.
 4. **First launch (SmartScreen):** Because the exe is not code-signed, Windows SmartScreen may show a warning. Click **More info → Run anyway**.
@@ -100,8 +100,8 @@ Pick your platform below and grab the latest build from [**GitHub Releases**](ht
 ### macOS
 Requires macOS 13+ and Swift 5.9+ (Command Line Tools or Xcode):
 ```bash
-git clone https://github.com/chahat-ji/Edge-Control.git
-cd Edge-Control/mac
+git clone https://github.com/chahat-ji/motionpad.git
+cd motionpad/mac
 
 # Build size-optimized Motion Pad.app
 ./scripts/build_app.sh release
@@ -113,8 +113,8 @@ cd Edge-Control/mac
 ### Windows
 No SDK needed — uses the C# compiler built into Windows:
 ```powershell
-git clone https://github.com/chahat-ji/Edge-Control.git
-cd Edge-Control\windows
+git clone https://github.com/chahat-ji/motionpad.git
+cd motionpad\windows
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 Output is written to `windows\dist\MotionPad.exe` and `windows\dist\Motion-Pad-Windows-vX.Y.Z.exe`.
@@ -150,7 +150,7 @@ Both in-app updaters read `releases/latest`, so releases always ship both apps u
 
 ## Contributing & Support
 
-- [Report a bug](https://github.com/chahat-ji/Edge-Control/issues/new?template=bug_report.md) · [Request a feature](https://github.com/chahat-ji/Edge-Control/issues/new?template=feature_request.md) — please mention whether you're on **macOS** or **Windows**.
+- [Report a bug](https://github.com/chahat-ji/motionpad/issues/new?template=bug_report.md) · [Request a feature](https://github.com/chahat-ji/motionpad/issues/new?template=feature_request.md) — please mention whether you're on **macOS** or **Windows**.
 
 ## Credits & License
 

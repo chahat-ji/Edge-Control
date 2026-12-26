@@ -287,7 +287,7 @@ struct SettingsView: View {
                             Text("Made in India · Developer: Chahat")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
-                            Link("GitHub — chahat-ji/Edge-Control", destination: URL(string: "https://github.com/chahat-ji/Edge-Control")!)
+                            Link("GitHub — chahat-ji/motionpad", destination: URL(string: "https://github.com/chahat-ji/motionpad")!)
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(MotionPadTheme.accent)
                         }

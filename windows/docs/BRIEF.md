@@ -3,7 +3,7 @@
 > **Historical (round 1).** Read [BRIEF2.md](BRIEF2.md) too: it overrides this file. In particular the
 > "no custom HUD" rule below is obsolete (the app now has a macOS-style HUD), and paths are now under `windows\`.
 
-We are porting the macOS app https://github.com/chahat-ji/Edge-Control (a reference clone is at
+We are porting the macOS app https://github.com/chahat-ji/motionpad (a reference clone is at
 `C:\Users\ttc4030\AppData\Local\Temp\motionpad-ref`, Swift sources under `Sources/`) to Windows.
 The Windows app turns the edges and corners of a **Windows Precision Touchpad** into controls:
 

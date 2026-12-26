@@ -93,7 +93,7 @@ public SettingsWindowController(Settings settings, GestureEngine engine, Func<St
 ```csharp
 public enum UpdateState { Idle, Checking, UpToDate, Available, Downloading, Installing, Error }
 public sealed class Updater {
-  public const string Repo = "chahat-ji/Edge-Control";
+  public const string Repo = "chahat-ji/motionpad";
   public Updater(Settings settings, Action quitApp);
   public static string CurrentVersion { get; }       // "1.3.10" from AssemblyInformationalVersion
   public UpdateState State { get; }  public string LatestVersion { get; }  public double Progress { get; } // 0..1
