@@ -93,20 +93,20 @@ struct SetupGuideView: View {
             // Header
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(EdgeControlTheme.accent.opacity(0.18))
+                    .fill(MotionPadTheme.accent.opacity(0.18))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(EdgeControlTheme.accent.opacity(0.38), lineWidth: 0.9)
+                            .strokeBorder(MotionPadTheme.accent.opacity(0.38), lineWidth: 0.9)
                     )
                     .frame(width: 42, height: 42)
                     .overlay(
                         Image(systemName: headerIcon)
                             .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(EdgeControlTheme.accent)
+                            .foregroundStyle(MotionPadTheme.accent)
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.stepIndex == SetupGuideModel.presetStep ? "Choose Your Preset" : "Edge Control Guide")
+                    Text(model.stepIndex == SetupGuideModel.presetStep ? "Choose Your Preset" : "Motion Pad Guide")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.white)
                     Text(model.stepIndex == SetupGuideModel.presetStep
@@ -151,7 +151,7 @@ struct SetupGuideView: View {
                 Spacer()
                 ForEach(0..<SetupGuideModel.totalSteps, id: \.self) { i in
                     Capsule()
-                        .fill(i == model.stepIndex ? EdgeControlTheme.accent : Color.white.opacity(0.24))
+                        .fill(i == model.stepIndex ? MotionPadTheme.accent : Color.white.opacity(0.24))
                         .frame(width: i == model.stepIndex ? 22 : 7, height: 7)
                         .onTapGesture { model.select(i) }
                 }
@@ -181,7 +181,7 @@ struct SetupGuideView: View {
                 if model.stepIndex < SetupGuideModel.presetStep {
                     Button(model.stepIndex == SetupGuideModel.presetStep - 1 ? "Choose Preset" : "Next") { model.next() }
                         .buttonStyle(.borderedProminent)
-                        .tint(EdgeControlTheme.accent)
+                        .tint(MotionPadTheme.accent)
                         .controlSize(.regular)
                 } else {
                     Button("Apply & Start") {
@@ -224,7 +224,7 @@ struct SetupGuideView: View {
         let isVolume = safeStep == 0
         let isBrightness = safeStep == 1
         let isSeek = safeStep == 2
-        let accent: Color = isVolume ? EdgeControlTheme.volumeTop : (isBrightness ? EdgeControlTheme.brightnessTop : EdgeControlTheme.accent)
+        let accent: Color = isVolume ? MotionPadTheme.volumeTop : (isBrightness ? MotionPadTheme.brightnessTop : MotionPadTheme.accent)
         let interacted = model.interactedSteps.contains(safeStep)
         let padW: CGFloat = 440
         let padH: CGFloat = 240
@@ -466,12 +466,12 @@ struct SetupGuideView: View {
                         HStack(spacing: 6) {
                             Text(model.cornerActivated ? "Activated" : model.cornerTapHint)
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(model.cornerActivated ? EdgeControlTheme.volumeTop : .white.opacity(0.9))
+                                .foregroundStyle(model.cornerActivated ? MotionPadTheme.volumeTop : .white.opacity(0.9))
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(model.cornerActivated ? EdgeControlTheme.volumeTop.opacity(0.30) : EdgeControlTheme.accent.opacity(0.24))
+                                .fill(model.cornerActivated ? MotionPadTheme.volumeTop.opacity(0.30) : MotionPadTheme.accent.opacity(0.24))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .strokeBorder(model.cornerActivated ? EdgeControlTheme.volumeTop : EdgeControlTheme.accent, lineWidth: 1.1)
+                                        .strokeBorder(model.cornerActivated ? MotionPadTheme.volumeTop : MotionPadTheme.accent, lineWidth: 1.1)
                                 )
                                 .frame(width: 28, height: 28)
                                 .overlay(
@@ -485,7 +485,7 @@ struct SetupGuideView: View {
                                             TimelineView(.animation) { timeline in
                                                 let p = CGFloat((timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.5)) / 1.5)
                                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                    .stroke(EdgeControlTheme.accent.opacity(Double(1.0 - p)), lineWidth: 1.6)
+                                                    .stroke(MotionPadTheme.accent.opacity(Double(1.0 - p)), lineWidth: 1.6)
                                                     .frame(width: 28, height: 28)
                                                     .scaleEffect(1.0 + p * 0.55)
                                             }
@@ -507,13 +507,13 @@ struct SetupGuideView: View {
                 .frame(width: padW, height: padH)
 
                 if live.guideFingerActive {
-                    radialOrb(color: EdgeControlTheme.accent)
+                    radialOrb(color: MotionPadTheme.accent)
                         .position(
                             x: CGFloat(live.guideFingerX) * padW,
                             y: (1.0 - CGFloat(live.guideFingerY)) * padH
                         )
                 } else if let pt = model.pointerPos {
-                    radialOrb(color: EdgeControlTheme.accent)
+                    radialOrb(color: MotionPadTheme.accent)
                         .position(pt)
                 }
 
@@ -602,7 +602,7 @@ struct SetupGuideView: View {
             ZStack {
                 trackpadSurface
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(EdgeControlTheme.accent.opacity(0.92), lineWidth: glowStroke)
+                    .strokeBorder(MotionPadTheme.accent.opacity(0.92), lineWidth: glowStroke)
                     .blur(radius: max(8, glowStroke * 0.48))
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -640,7 +640,7 @@ struct SetupGuideView: View {
                 VStack(spacing: 8) {
                     Text(String(format: "%.1f×", settings.sensitivity))
                         .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundStyle(EdgeControlTheme.accent)
+                        .foregroundStyle(MotionPadTheme.accent)
                     Text(settings.sensitivity < 1.3
                          ? "Slower & finer — longer swipe for full range"
                          : (settings.sensitivity > 2.8
@@ -708,7 +708,7 @@ struct SetupGuideView: View {
                     // Left column: TL corner + Brightness slider + BL corner
                     VStack(spacing: 6) {
                         presetCorner(preset: p, isTop: true, isLeft: true)
-                        staticVerticalBar(pct: 0.68, top: EdgeControlTheme.brightnessTop, bottom: EdgeControlTheme.brightnessBottom, icon: "sun.max.fill", label: "68")
+                        staticVerticalBar(pct: 0.68, top: MotionPadTheme.brightnessTop, bottom: MotionPadTheme.brightnessBottom, icon: "sun.max.fill", label: "68")
                         presetCorner(preset: p, isTop: false, isLeft: true)
                     }
                     .frame(width: 52)
@@ -733,7 +733,7 @@ struct SetupGuideView: View {
                     // Right column: TR corner + Volume slider + BR corner
                     VStack(spacing: 6) {
                         presetCorner(preset: p, isTop: true, isLeft: false)
-                        staticVerticalBar(pct: 0.54, top: EdgeControlTheme.volumeTop, bottom: EdgeControlTheme.volumeBottom, icon: "speaker.wave.2.fill", label: "54")
+                        staticVerticalBar(pct: 0.54, top: MotionPadTheme.volumeTop, bottom: MotionPadTheme.volumeBottom, icon: "speaker.wave.2.fill", label: "54")
                         presetCorner(preset: p, isTop: false, isLeft: false)
                     }
                     .frame(width: 52)

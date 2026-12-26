@@ -1,4 +1,4 @@
-// Edge Control for Windows - single-finger edge / media strip / corner double-tap recognizer (C# 5).
+// Motion Pad for Windows - single-finger edge / media strip / corner double-tap recognizer (C# 5).
 // Port of the macOS reference GestureEngine.swift. Pure logic: no P/Invoke, no UI, no threads.
 // Time always comes from the caller (`now`, seconds, monotonic).
 using System;
@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 
-namespace EdgeControl
+namespace MotionPad
 {
     public sealed class GestureEngine
     {

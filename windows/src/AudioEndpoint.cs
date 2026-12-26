@@ -1,9 +1,9 @@
-// Edge Control for Windows - Core Audio master volume/mute via hand-written COM interop. C# 5.
+// Motion Pad for Windows - Core Audio master volume/mute via hand-written COM interop. C# 5.
 // All members must be used from ONE COM-initialised (MTA) thread; SystemActions owns that thread.
 using System;
 using System.Runtime.InteropServices;
 
-namespace EdgeControl
+namespace MotionPad
 {
     // ---- COM interfaces (vtable order verified against mmdeviceapi.h / endpointvolume.h) ----
 

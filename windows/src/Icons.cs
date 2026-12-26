@@ -1,7 +1,7 @@
-// Edge Control for Windows - HUD icon glyphs (Segoe Fluent Icons / Segoe MDL2 Assets), C# 5.
+// Motion Pad for Windows - HUD icon glyphs (Segoe Fluent Icons / Segoe MDL2 Assets), C# 5.
 using System;
 
-namespace EdgeControl
+namespace MotionPad
 {
     public static class Icons
     {

@@ -182,7 +182,7 @@ public final class MultitouchBridge {
         start()
     }
 
-    /// Fires a real Force Touch actuator pulse even when Edge Control is in the background.
+    /// Fires a real Force Touch actuator pulse even when Motion Pad is in the background.
     /// Returns true if at least one actuator fired.
     @discardableResult
     public static func fireHaptic(actuationID: Int32) -> Bool {

@@ -1,9 +1,9 @@
-# Edge Control for Windows
+# Motion Pad for Windows
 
 Turn the edges and corners of your laptop's touchpad into controls: slide along the side edges
 for brightness and volume, use the bottom edge as a media strip, and double-tap corners for
 shortcuts. This is a Windows port of the macOS app
-[Edge Control](https://github.com/chahat-ji/Edge-Control) by chahat-ji.
+[Motion Pad](https://github.com/chahat-ji/Edge-Control) by chahat-ji.
 
 ## What it does
 
@@ -38,7 +38,7 @@ from clicking.
 `Ctrl+Alt+T`), *Open URL* or *Open app* (browse for an `.exe`/shortcut) for any corner.
 
 **Updates:** *Settings → Updates* checks this repository's GitHub Releases. *Update and restart*
-downloads the new `Edge-Control-Windows-vX.Y.Z.exe`, verifies its SHA-256 checksum, swaps it in
+downloads the new `Motion-Pad-Windows-vX.Y.Z.exe`, verifies its SHA-256 checksum, swaps it in
 place and restarts. No reinstall, and your settings are kept. The app also checks quietly every 6 hours
 (can be turned off).
 
@@ -48,7 +48,7 @@ Differences from the macOS version:
   edge is used only by the media strip when *Swap top & bottom* is on.
 
 The app lives in the notification area (system tray). Left-click the icon to open settings.
-Right-click it for **Open Edge Control**, **Enabled** (pause and resume) and **Quit**.
+Right-click it for **Open Motion Pad**, **Enabled** (pause and resume) and **Quit**.
 
 ## Requirements
 
@@ -67,7 +67,7 @@ You don't need an SDK. The build uses the C# compiler that comes with Windows
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-This generates the app icon (`build\EdgeControl.ico`), compiles `dist\EdgeControl.exe` and runs the
+This generates the app icon (`build\MotionPad.ico`), compiles `dist\MotionPad.exe` and runs the
 unit tests in `tests\`. Options:
 
 | Switch | Effect |
@@ -78,7 +78,7 @@ unit tests in `tests\`. Options:
 | `-Version X.Y.Z` | Version to stamp into the exe (default: the contents of `VERSION`) |
 | `-IconOnly` | Only generate the icon (`-IconPreview <file.png>` also writes a preview sheet) |
 
-The build also writes `dist\Edge-Control-Windows-vX.Y.Z.exe`, the exact file name the release workflow
+The build also writes `dist\Motion-Pad-Windows-vX.Y.Z.exe`, the exact file name the release workflow
 uploads and the in-app updater looks for.
 
 ### Releasing
@@ -89,15 +89,15 @@ version, then push a `vX.Y.Z` tag. If you fork the repo, change `Updater.Repo` i
 
 ## Run
 
-Start `dist\EdgeControl.exe`. The settings window opens and the tray icon appears. With
+Start `dist\MotionPad.exe`. The settings window opens and the tray icon appears. With
 `--background`, only the tray icon appears. *Start with Windows* uses this switch. It is stored
 under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
 Only one copy runs at a time. Launching the exe again brings up the settings window of the copy
 that is already running.
 
-Settings are saved automatically to `%APPDATA%\EdgeControl\settings.ini`, a plain `key=value`
-file. Unexpected errors are logged to `%APPDATA%\EdgeControl\error.log`.
+Settings are saved automatically to `%APPDATA%\MotionPad\settings.ini`, a plain `key=value`
+file. Unexpected errors are logged to `%APPDATA%\MotionPad\error.log`.
 
 ## Known limitations
 
@@ -117,7 +117,7 @@ file. Unexpected errors are logged to `%APPDATA%\EdgeControl\error.log`.
 
 ## Credits and license
 
-Based on [Edge Control for macOS](https://github.com/chahat-ji/Edge-Control) by **chahat-ji**,
+Based on [Motion Pad for macOS](https://github.com/chahat-ji/Edge-Control) by **chahat-ji**,
 released under the MIT License. This Windows port is also released under the MIT License.
 
 ```

@@ -2,12 +2,12 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_DISPLAY="Edge Control"
+APP_DISPLAY="Motion Pad"
 APP_BUNDLE="$ROOT_DIR/build/$APP_DISPLAY.app"
 VERSION="${1:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT_DIR/Config/Info.plist")}"
-DMG_NAME="Edge-Control-v${VERSION}.dmg"
+DMG_NAME="Motion-Pad-v${VERSION}.dmg"
 DMG_PATH="$ROOT_DIR/build/$DMG_NAME"
-ZIP_NAME="Edge-Control-v${VERSION}.zip"
+ZIP_NAME="Motion-Pad-v${VERSION}.zip"
 ZIP_PATH="$ROOT_DIR/build/$ZIP_NAME"
 STAGING_DIR="$ROOT_DIR/build/dmg_root"
 

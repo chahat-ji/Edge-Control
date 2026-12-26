@@ -1,29 +1,29 @@
-# Edge Control
+# Motion Pad
 
 A tiny (~600 KB), zero-dependency native macOS 13.0+ menu bar utility in Swift and SwiftUI that turns your MacBook trackpad edges and corners into tactile controls for volume, brightness, keyboard backlight, media playback, and custom shortcuts.
 
-[![Download DMG](https://img.shields.io/badge/Download-Edge--Control.dmg-42B4FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Edge-Control.dmg)
-[![Platform](https://img.shields.io/badge/macOS-13.0%2B-black)](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Edge-Control.dmg)
+[![Download DMG](https://img.shields.io/badge/Download-Edge--Control.dmg-42B4FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Motion-Pad.dmg)
+[![Platform](https://img.shields.io/badge/macOS-13.0%2B-black)](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Motion-Pad.dmg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](../LICENSE)
 
 ## Download & Install
 
-1. **[Direct Download: `Edge-Control.dmg` (v1.3.4, ~1.4 MB) →](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Edge-Control.dmg)**
-2. Open the `.dmg` and drag **Edge Control.app** into your **Applications** folder.
-3. **First launch (required once):** Because this app is ad-hoc signed (not notarized with a paid Apple Developer account), macOS will show a warning: *"Apple could not verify 'Edge Control' is free of malware..."*.
+1. **[Direct Download: `Motion-Pad.dmg` (v1.3.4, ~1.4 MB) →](https://github.com/chahat-ji/Edge-Control/raw/main/mac/releases/Motion-Pad.dmg)**
+2. Open the `.dmg` and drag **Motion Pad.app** into your **Applications** folder.
+3. **First launch (required once):** Because this app is ad-hoc signed (not notarized with a paid Apple Developer account), macOS will show a warning: *"Apple could not verify 'Motion Pad' is free of malware..."*.
    - Click **Done** *(do **not** click Move to Trash)*.
    - Open **Terminal** (press `⌘ + Space`, type `Terminal`, press Enter), paste the two commands below, and press Enter:
      ```bash
-     xattr -cr "/Applications/Edge Control.app"
-     open "/Applications/Edge Control.app"
+     xattr -cr "/Applications/Motion Pad.app"
+     open "/Applications/Motion Pad.app"
      ```
    - *What this does:* `xattr -cr` removes the macOS download quarantine flag, and `open` launches the app. You only need to do this **once** after installing or updating.
-   - *(No-Terminal alternative: go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to **Edge Control**.)*
+   - *(No-Terminal alternative: go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to **Motion Pad**.)*
 4. *(Optional)* Grant **Accessibility** access in **System Settings → Privacy & Security → Accessibility** to enable cursor freeze while sliding, media keys, corner keyboard shortcuts, and the native macOS HUD. Direct volume, brightness, key light, and haptics already work without it.
 
 ## Features
 
-- **Edge Controls**
+- **Motion Pads**
   - **Left Edge** — Display Brightness (vertical slide; swap with Volume anytime)
   - **Right Edge** — System Volume (vertical slide)
   - **Top Edge** — Keyboard Backlight (horizontal slide)
@@ -52,7 +52,7 @@ Requires macOS 13+ and Swift 5.9+ (Command Line Tools or Xcode):
 git clone https://github.com/chahat-ji/Edge-Control.git
 cd Edge-Control/mac
 
-# Build size-optimized Edge Control.app (~608 KB)
+# Build size-optimized Motion Pad.app (~608 KB)
 ./scripts/build_app.sh release
 
 # Build distributable .dmg installer (~492 KB)

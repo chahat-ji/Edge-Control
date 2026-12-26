@@ -1,8 +1,8 @@
-// Edge Control for Windows - shared contracts between modules (C# 5).
+// Motion Pad for Windows - shared contracts between modules (C# 5).
 using System;
 using System.Diagnostics;
 
-namespace EdgeControl
+namespace MotionPad
 {
     /// <summary>One finger contact from a precision touchpad, normalized to the pad surface.</summary>
     public struct TouchContact
@@ -80,7 +80,7 @@ namespace EdgeControl
         Keyboard,      // custom shortcut
         Link,          // open URL
         App,           // open app
-        Edge           // generic "edge control" glyph (fallback)
+        Edge           // generic "motion pad" glyph (fallback)
     }
 
     /// <summary>Which of the four HUD layouts to use.</summary>

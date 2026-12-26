@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "EdgeControl",
+    name: "MotionPad",
     platforms: [
         .macOS(.v13)
     ],
     products: [
-        .executable(name: "EdgeControl", targets: ["EdgeControl"])
+        .executable(name: "MotionPad", targets: ["MotionPad"])
     ],
     targets: [
         .executableTarget(
-            name: "EdgeControl",
+            name: "MotionPad",
             path: "Sources",
             swiftSettings: [
                 .unsafeFlags(["-parse-as-library"])
@@ -29,9 +29,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "EdgeControlTests",
-            dependencies: ["EdgeControl"],
-            path: "Tests/EdgeControlTests"
+            name: "MotionPadTests",
+            dependencies: ["MotionPad"],
+            path: "Tests/MotionPadTests"
         )
     ]
 )

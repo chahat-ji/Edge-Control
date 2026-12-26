@@ -1,5 +1,5 @@
-// Edge Control for Windows - settings window controller (C# 5).
-// The window is defined in ui/SettingsWindow.xaml (embedded as EdgeControl.SettingsWindow.xaml) and
+// Motion Pad for Windows - settings window controller (C# 5).
+// The window is defined in ui/SettingsWindow.xaml (embedded as MotionPad.SettingsWindow.xaml) and
 // loaded with XamlReader. Controls with Tag="FieldName" are bound by reflection to Settings fields
 // (CheckBox/bool, Slider/double, ComboBox/enum, TextBox/string).
 using System;
@@ -21,11 +21,11 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-namespace EdgeControl
+namespace MotionPad
 {
     public sealed class SettingsWindowController
     {
-        private const string ResourceName = "EdgeControl.SettingsWindow.xaml";
+        private const string ResourceName = "MotionPad.SettingsWindow.xaml";
         private const string IdleHint = "Slide an edge or double-tap a corner";
         private const double ActivityHold = 1.5, ActivityFade = 0.35;
         private const double WheelFactor = 0.28;      // DIPs per wheel delta unit (one 120 notch = ~34 px)
@@ -1403,12 +1403,12 @@ namespace EdgeControl
                 captionMode = 0;
                 caption.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
                 caption.FontWeight = FontWeights.Normal;
-                caption.Text = settings.Enabled ? IdleHint : "Edge Control is paused";
+                caption.Text = settings.Enabled ? IdleHint : "Motion Pad is paused";
                 caption.Opacity = 1;
             }
             else
             {
-                string hint = settings.Enabled ? IdleHint : "Edge Control is paused";
+                string hint = settings.Enabled ? IdleHint : "Motion Pad is paused";
                 if (caption.Text != hint) caption.Text = hint;
             }
         }

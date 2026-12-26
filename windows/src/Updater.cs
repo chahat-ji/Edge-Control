@@ -1,4 +1,4 @@
-// Edge Control for Windows - in-app updater (GitHub Releases, in-place exe swap, C# 5).
+// Motion Pad for Windows - in-app updater (GitHub Releases, in-place exe swap, C# 5).
 // Only talks to the public GitHub API; never sends machine/user identifiers.
 using System;
 using System.Collections;
@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace EdgeControl
+namespace MotionPad
 {
     public enum UpdateState { Idle, Checking, UpToDate, Available, Downloading, Installing, Error }
 
@@ -21,8 +21,8 @@ namespace EdgeControl
     {
         public const string Repo = "chahat-ji/Edge-Control";
 
-        private const string TempName = "EdgeControl.update.tmp";
-        private static readonly Regex AssetRx = new Regex(@"^Edge-Control-Windows-.*\.exe$",
+        private const string TempName = "MotionPad.update.tmp";
+        private static readonly Regex AssetRx = new Regex(@"^Motion-Pad-Windows-.*\.exe$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private readonly Settings settings;
@@ -291,7 +291,7 @@ namespace EdgeControl
         private HttpWebRequest NewRequest(string url, string accept, int timeoutMs)
         {
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent = "EdgeControl-Windows/" + CurrentVersion;
+            req.UserAgent = "MotionPad-Windows/" + CurrentVersion;
             req.Accept = accept;
             req.Timeout = timeoutMs;
             req.ReadWriteTimeout = timeoutMs;
@@ -355,7 +355,7 @@ namespace EdgeControl
             }
             Thread t = new Thread(RunInstall);
             t.IsBackground = true;
-            t.Name = "EdgeControl.Updater";
+            t.Name = "MotionPad.Updater";
             t.Start();
         }
 
@@ -393,7 +393,7 @@ namespace EdgeControl
 
                     if (!DirWritable(dir))
                     {
-                        Fail("Edge Control can't update itself in this folder. Move the app to a folder you own (like Documents) or reinstall it manually.");
+                        Fail("Motion Pad can't update itself in this folder. Move the app to a folder you own (like Documents) or reinstall it manually.");
                         return;
                     }
 
@@ -415,7 +415,7 @@ namespace EdgeControl
                     try { if (File.Exists(old)) File.Delete(old); }
                     catch (Exception) { /* maybe still locked by a previous run; Move below reports it */ }
                     try { File.Move(exe, old); }
-                    catch (UnauthorizedAccessException) { Fail("Edge Control can't update itself in this folder. Move the app to a folder you own or reinstall it manually."); return; }
+                    catch (UnauthorizedAccessException) { Fail("Motion Pad can't update itself in this folder. Move the app to a folder you own or reinstall it manually."); return; }
                     catch (Exception ex) { Fail("Couldn't prepare the update: " + ex.Message); return; }
                     try
                     {
@@ -438,7 +438,7 @@ namespace EdgeControl
                     catch (Exception) { started = false; }
                     if (!started)
                     {
-                        Fail("Updated to version " + ver + ", but couldn't restart. Please start Edge Control again.");
+                        Fail("Updated to version " + ver + ", but couldn't restart. Please start Motion Pad again.");
                         return;
                     }
                     Action q = quitApp;
@@ -472,7 +472,7 @@ namespace EdgeControl
         {
             try
             {
-                string probe = Path.Combine(dir, "EdgeControl.write-test." + Guid.NewGuid().ToString("N") + ".tmp");
+                string probe = Path.Combine(dir, "MotionPad.write-test." + Guid.NewGuid().ToString("N") + ".tmp");
                 using (File.Create(probe)) { }
                 File.Delete(probe);
                 return true;
@@ -530,7 +530,7 @@ namespace EdgeControl
             }
             catch (UnauthorizedAccessException)
             {
-                return "Edge Control can't update itself in this folder. Move the app to a folder you own or reinstall it manually.";
+                return "Motion Pad can't update itself in this folder. Move the app to a folder you own or reinstall it manually.";
             }
             catch (Exception ex)
             {
@@ -549,8 +549,8 @@ namespace EdgeControl
                         return "The downloaded file is not a Windows program — not installing";
                 }
                 FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(path);
-                if (!string.Equals(fvi.ProductName, "Edge Control", StringComparison.Ordinal))
-                    return "The downloaded file is not Edge Control — not installing";
+                if (!string.Equals(fvi.ProductName, "Motion Pad", StringComparison.Ordinal))
+                    return "The downloaded file is not Motion Pad — not installing";
                 // FileVersion is "X.Y.Z.0"; compare its first three segments with the release version.
                 int[] fv, rv; string p1, p2;
                 if (!TryParseVersion(fvi.FileVersion, out fv, out p1) || !TryParseVersion(releaseVersion, out rv, out p2))

@@ -1,11 +1,11 @@
-// Edge Control for Windows - Windows 11 theme helpers (light/dark, accent, Mica, title bar). C# 5.
+// Motion Pad for Windows - Windows 11 theme helpers (light/dark, accent, Mica, title bar). C# 5.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Media;
 using Microsoft.Win32;
 
-namespace EdgeControl
+namespace MotionPad
 {
     /// <summary>System theme information, reusable by the tray menu and the settings window.</summary>
     public static class Theme

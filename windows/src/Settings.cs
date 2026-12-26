@@ -1,4 +1,4 @@
-// Edge Control for Windows - settings model (shared contract, C# 5).
+// Motion Pad for Windows - settings model (shared contract, C# 5).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -6,11 +6,11 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 
-namespace EdgeControl
+namespace MotionPad
 {
     public enum Corner { TopLeft, TopRight, BottomLeft, BottomRight }
 
-    // Top is the media strip's edge when Settings.SwapTopBottom is on (Windows has no top-edge control otherwise).
+    // Top is the media strip's edge when Settings.SwapTopBottom is on (Windows has no top-motion pad otherwise).
     public enum Edge { None = 0, Left = 1, Right = 2, Bottom = 3, Top = 4 }
 
     public enum CornerAction
@@ -70,7 +70,7 @@ namespace EdgeControl
 
     /// <summary>
     /// All user settings. Public fields are persisted automatically (bool, double, string, enum) as key=value
-    /// lines in %APPDATA%\EdgeControl\settings.ini. Fields are read from the input thread and written
+    /// lines in %APPDATA%\MotionPad\settings.ini. Fields are read from the input thread and written
     /// from the UI thread; individual field reads/writes are atomic enough for this use.
     /// After changing fields, call NotifyChanged() so listeners (input host, persistence) react.
     /// </summary>
@@ -188,7 +188,7 @@ namespace EdgeControl
             get
             {
                 return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "EdgeControl", "settings.ini");
+                    "MotionPad", "settings.ini");
             }
         }
 
@@ -230,7 +230,7 @@ namespace EdgeControl
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 StringBuilder sb = new StringBuilder();
-                sb.AppendLine("# Edge Control settings");
+                sb.AppendLine("# Motion Pad settings");
                 foreach (FieldInfo f in FieldMap().Values)
                 {
                     object v = f.GetValue(this);

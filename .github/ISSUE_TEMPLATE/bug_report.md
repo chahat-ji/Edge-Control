@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a bug or unexpected behavior in Edge Control
+about: Report a bug or unexpected behavior in Motion Pad
 title: "[Bug] "
 labels: bug
 ---
@@ -19,5 +19,5 @@ What you expected to happen.
 ## Environment
 - **macOS version:** (e.g. macOS 15.2)
 - **Mac model:** (e.g. MacBook Air M2)
-- **Edge Control version:** (e.g. v1.1.0)
+- **Motion Pad version:** (e.g. v1.1.0)
 - **Accessibility permission granted:** Yes / No

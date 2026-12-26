@@ -1,10 +1,10 @@
-# Edge Control for Windows — build brief (shared by all contributors)
+# Motion Pad for Windows — build brief (shared by all contributors)
 
 > **Historical (round 1).** Read [BRIEF2.md](BRIEF2.md) too: it overrides this file. In particular the
 > "no custom HUD" rule below is obsolete (the app now has a macOS-style HUD), and paths are now under `windows\`.
 
 We are porting the macOS app https://github.com/chahat-ji/Edge-Control (a reference clone is at
-`C:\Users\ttc4030\AppData\Local\Temp\edgecontrol-ref`, Swift sources under `Sources/`) to Windows.
+`C:\Users\ttc4030\AppData\Local\Temp\motionpad-ref`, Swift sources under `Sources/`) to Windows.
 The Windows app turns the edges and corners of a **Windows Precision Touchpad** into controls:
 
 | Zone | Gesture | Action |
@@ -36,7 +36,7 @@ volume flyout, media keys show the native media flyout). Anything Windows has no
   `await` on WinRT operations** (the needed `System.Runtime.WindowsRuntime` overloads don't resolve);
   instead poll `op.Status` until it is not `AsyncStatus.Started`, then call `op.GetResults()`.
   Verified working: `GlobalSystemMediaTransportControlsSessionManager.RequestAsync()`.
-- Namespace for everything: `EdgeControl`.
+- Namespace for everything: `MotionPad`.
 - **P/Invoke isolation:** there is no shared Native.cs. Every file declares its own
   `internal static class <Unique>Native { ... }` (e.g. `InputNative`, `SysNative`, `TrayNative`,
   `ThemeNative`) so files never collide. Don't declare top-level types other than those assigned to you.
@@ -116,10 +116,10 @@ public static class Theme {      // reusable by tray menu
   public static bool IsDarkMode();          // HKCU ...\Themes\Personalize AppsUseLightTheme == 0
 }
 ```
-XAML is embedded with logical name `EdgeControl.SettingsWindow.xaml`.
+XAML is embedded with logical name `MotionPad.SettingsWindow.xaml`.
 The controller calls `settings.NotifyChanged()` after every user edit (App persists + applies).
 
 ### src/App.cs + src/TrayIcon.cs + build.ps1 + app.manifest + README.md (shell agent)
-Entry point `EdgeControl.Program.Main`, single instance, tray icon, startup-with-Windows,
-persistence (debounced `Settings.Save(Settings.DefaultPath)`), build script producing `dist/EdgeControl.exe`
+Entry point `MotionPad.Program.Main`, single instance, tray icon, startup-with-Windows,
+persistence (debounced `Settings.Save(Settings.DefaultPath)`), build script producing `dist/MotionPad.exe`
 and running `tests/`.

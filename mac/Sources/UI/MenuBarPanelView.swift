@@ -97,7 +97,7 @@ struct MenuBarPanelView: View {
             HStack(spacing: 6) {
                 Image(systemName: "hand.raised.shield.fill")
                     .font(.system(size: 12))
-                    .foregroundStyle(EdgeControlTheme.accent)
+                    .foregroundStyle(MotionPadTheme.accent)
                 Text("Optional Accessibility Access")
                     .font(.system(size: 11.5, weight: .semibold))
                 Spacer()
@@ -129,8 +129,8 @@ struct MenuBarPanelView: View {
         HStack(spacing: 8) {
             Image(systemName: "rectangle.inset.filled")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(settings.isEnabled ? EdgeControlTheme.accent : .secondary)
-            Text("Edge Control")
+                .foregroundStyle(settings.isEnabled ? MotionPadTheme.accent : .secondary)
+            Text("Motion Pad")
                 .font(.system(size: 15, weight: .bold))
             Spacer()
 
@@ -149,7 +149,7 @@ struct MenuBarPanelView: View {
                 .labelsHidden()
                 .toggleStyle(AccentSwitchStyle())
                 .fixedSize()
-                .help(settings.isEnabled ? "Pause Edge Control" : "Enable Edge Control")
+                .help(settings.isEnabled ? "Pause Motion Pad" : "Enable Motion Pad")
         }
     }
 
@@ -160,8 +160,8 @@ struct MenuBarPanelView: View {
             VerticalGlassSlider(
                 value: leftIsVolume ? live.volumeLevel : live.brightnessLevel,
                 icon: leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill",
-                topColor: leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop,
-                bottomColor: leftIsVolume ? EdgeControlTheme.volumeBottom : EdgeControlTheme.brightnessBottom,
+                topColor: leftIsVolume ? MotionPadTheme.volumeTop : MotionPadTheme.brightnessTop,
+                bottomColor: leftIsVolume ? MotionPadTheme.volumeBottom : MotionPadTheme.brightnessBottom,
                 enabled: settings.leftEnabled,
                 active: live.activeEdge == .left
             ) { newVal in
@@ -178,7 +178,7 @@ struct MenuBarPanelView: View {
                 if settings.swapTopBottom {
                     mediaStripPill(enabled: settings.topEnabled)
                     Spacer()
-                    Text(settings.isEnabled ? live.activeStatusText : "Edge Control is paused")
+                    Text(settings.isEnabled ? live.activeStatusText : "Motion Pad is paused")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -187,7 +187,7 @@ struct MenuBarPanelView: View {
                 } else {
                     keyLightPill(enabled: settings.topEnabled)
                     Spacer()
-                    Text(settings.isEnabled ? live.activeStatusText : "Edge Control is paused")
+                    Text(settings.isEnabled ? live.activeStatusText : "Motion Pad is paused")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -199,8 +199,8 @@ struct MenuBarPanelView: View {
             VerticalGlassSlider(
                 value: leftIsVolume ? live.brightnessLevel : live.volumeLevel,
                 icon: leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill",
-                topColor: leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop,
-                bottomColor: leftIsVolume ? EdgeControlTheme.brightnessBottom : EdgeControlTheme.volumeBottom,
+                topColor: leftIsVolume ? MotionPadTheme.brightnessTop : MotionPadTheme.volumeTop,
+                bottomColor: leftIsVolume ? MotionPadTheme.brightnessBottom : MotionPadTheme.volumeBottom,
                 enabled: settings.rightEnabled,
                 active: live.activeEdge == .right
             ) { newVal in
@@ -227,7 +227,7 @@ struct MenuBarPanelView: View {
             Spacer()
             Text("\(Int(round(live.keyLightLevel * 100)))%")
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(EdgeControlTheme.keyLight)
+                .foregroundStyle(MotionPadTheme.keyLight)
         }
         .foregroundStyle(enabled ? .primary : .secondary)
         .padding(.horizontal, 10)
@@ -363,7 +363,7 @@ struct MenuBarPanelView: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(isOn ? EdgeControlTheme.accent : Color.gray.opacity(0.35))
+                    .fill(isOn ? MotionPadTheme.accent : Color.gray.opacity(0.35))
                     .frame(width: 28, height: 28)
                     .overlay(
                         Image(systemName: icon)
@@ -410,7 +410,7 @@ struct MenuBarPanelView: View {
                 .glassCard(cornerRadius: 999)
             }
             .buttonStyle(.plain)
-            .help("Quit Edge Control")
+            .help("Quit Motion Pad")
         }
     }
 

@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Edge Control palette: Sky/Electric Blue accent, Brightness Blue, Mint Emerald Volume, Soft Ice Key Light.
-enum EdgeControlTheme {
+/// Motion Pad palette: Sky/Electric Blue accent, Brightness Blue, Mint Emerald Volume, Soft Ice Key Light.
+enum MotionPadTheme {
     static let accent = Color(red: 0.258, green: 0.706, blue: 1.00)           // Sky Electric Blue #42B4FF
     static let brightnessTop = Color(red: 0.36, green: 0.78, blue: 1.00)     // Sky Blue #5CC8FF
     static let brightnessBottom = Color(red: 0.18, green: 0.49, blue: 0.96)  // Cobalt #2F7CF6
@@ -25,11 +25,11 @@ struct GlassCardModifier: ViewModifier {
         content
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(scheme == .dark ? EdgeControlTheme.cardDark : EdgeControlTheme.cardLight)
+                    .fill(scheme == .dark ? MotionPadTheme.cardDark : MotionPadTheme.cardLight)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(scheme == .dark ? EdgeControlTheme.strokeDark : EdgeControlTheme.strokeLight, lineWidth: 0.8)
+                    .strokeBorder(scheme == .dark ? MotionPadTheme.strokeDark : MotionPadTheme.strokeLight, lineWidth: 0.8)
             )
     }
 }
@@ -46,7 +46,7 @@ struct RibbonsBackdrop: View {
 
     var body: some View {
         ZStack {
-            (scheme == .dark ? EdgeControlTheme.obsidian : Color(red: 0.95, green: 0.96, blue: 0.98))
+            (scheme == .dark ? MotionPadTheme.obsidian : Color(red: 0.95, green: 0.96, blue: 0.98))
 
             RadialGradient(
                 colors: [
@@ -104,7 +104,7 @@ struct AccentSwitchStyle: ToggleStyle {
                 }
             } label: {
                 Capsule()
-                    .fill(configuration.isOn ? EdgeControlTheme.accent : Color.gray.opacity(0.42))
+                    .fill(configuration.isOn ? MotionPadTheme.accent : Color.gray.opacity(0.42))
                     .frame(width: 36, height: 21)
                     .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                         Circle()
@@ -119,7 +119,7 @@ struct AccentSwitchStyle: ToggleStyle {
     }
 }
 
-/// Interactive vertical glass slider matching the Edge Control UI.
+/// Interactive vertical glass slider matching the Motion Pad UI.
 struct VerticalGlassSlider: View {
     let value: Double
     let icon: String
@@ -217,7 +217,7 @@ struct CapsuleSlider: View {
                 Capsule()
                     .fill(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
                 Rectangle()
-                    .fill(EdgeControlTheme.accent)
+                    .fill(MotionPadTheme.accent)
                     .frame(width: fillW)
             }
             .clipShape(Capsule())
@@ -275,13 +275,13 @@ struct InteractiveTrackpadMap: View {
         ZStack {
             // Same frosted glass fill as the Home trackpad card
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(scheme == .dark ? EdgeControlTheme.cardDark : EdgeControlTheme.cardLight)
+                .fill(scheme == .dark ? MotionPadTheme.cardDark : MotionPadTheme.cardLight)
 
             // Continuous seamless bright blue inner glow around all 4 edges (Settings only)
             if showEdgeGlow {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(
-                        EdgeControlTheme.accent.opacity(0.95),
+                        MotionPadTheme.accent.opacity(0.95),
                         lineWidth: glowStroke
                     )
                     .blur(radius: max(5, glowStroke * 0.45))
@@ -291,7 +291,7 @@ struct InteractiveTrackpadMap: View {
 
             // Crisp outer hairline border
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(scheme == .dark ? EdgeControlTheme.strokeDark : EdgeControlTheme.strokeLight, lineWidth: 0.9)
+                .strokeBorder(scheme == .dark ? MotionPadTheme.strokeDark : MotionPadTheme.strokeLight, lineWidth: 0.9)
 
             // Uniform 10 pt margin layout matching Home, with slimmer bars & corner icons
             HStack(alignment: .center, spacing: 8) {
@@ -303,8 +303,8 @@ struct InteractiveTrackpadMap: View {
                     compactVerticalSlider(
                         value: leftIsVolume ? live.volumeLevel : live.brightnessLevel,
                         icon: leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill",
-                        topColor: leftIsVolume ? EdgeControlTheme.volumeTop : EdgeControlTheme.brightnessTop,
-                        bottomColor: leftIsVolume ? EdgeControlTheme.volumeBottom : EdgeControlTheme.brightnessBottom,
+                        topColor: leftIsVolume ? MotionPadTheme.volumeTop : MotionPadTheme.brightnessTop,
+                        bottomColor: leftIsVolume ? MotionPadTheme.volumeBottom : MotionPadTheme.brightnessBottom,
                         enabled: settings.leftEnabled
                     )
                     if settings.cornersEnabled {
@@ -325,7 +325,7 @@ struct InteractiveTrackpadMap: View {
 
                     if settings.palmRejectionEnabled {
                         Circle()
-                            .fill(EdgeControlTheme.accent.opacity(0.16))
+                            .fill(MotionPadTheme.accent.opacity(0.16))
                             .overlay(
                                 Circle()
                                     .strokeBorder(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1.0, dash: [3, 2]))
@@ -356,8 +356,8 @@ struct InteractiveTrackpadMap: View {
                     compactVerticalSlider(
                         value: leftIsVolume ? live.brightnessLevel : live.volumeLevel,
                         icon: leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill",
-                        topColor: leftIsVolume ? EdgeControlTheme.brightnessTop : EdgeControlTheme.volumeTop,
-                        bottomColor: leftIsVolume ? EdgeControlTheme.brightnessBottom : EdgeControlTheme.volumeBottom,
+                        topColor: leftIsVolume ? MotionPadTheme.brightnessTop : MotionPadTheme.volumeTop,
+                        bottomColor: leftIsVolume ? MotionPadTheme.brightnessBottom : MotionPadTheme.volumeBottom,
                         enabled: settings.rightEnabled
                     )
                     if settings.cornersEnabled {
@@ -500,7 +500,7 @@ struct SettingsTopFade: View {
     var body: some View {
         LinearGradient(
             colors: [
-                (scheme == .dark ? EdgeControlTheme.obsidian : Color(red: 0.95, green: 0.96, blue: 0.98)).opacity(0.85),
+                (scheme == .dark ? MotionPadTheme.obsidian : Color(red: 0.95, green: 0.96, blue: 0.98)).opacity(0.85),
                 .clear
             ],
             startPoint: .top,

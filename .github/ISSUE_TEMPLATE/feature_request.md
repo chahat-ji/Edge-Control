@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an idea or improvement for Edge Control
+about: Suggest an idea or improvement for Motion Pad
 title: "[Feature] "
 labels: enhancement
 ---

@@ -1,4 +1,4 @@
-// Edge Control for Windows - macOS-style top-middle HUD (C# 5, WPF built in code).
+// Motion Pad for Windows - macOS-style top-middle HUD (C# 5, WPF built in code).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,7 +11,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace EdgeControl
+namespace MotionPad
 {
     internal static class HudNative
     {

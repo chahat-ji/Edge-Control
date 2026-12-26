@@ -43,7 +43,7 @@ struct SettingsView: View {
                         Button(action: onOpenCorners) {
                             HStack(spacing: 10) {
                                 Circle()
-                                    .fill(EdgeControlTheme.accent)
+                                    .fill(MotionPadTheme.accent)
                                     .frame(width: 26, height: 26)
                                     .overlay(
                                         Image(systemName: "viewfinder")
@@ -249,7 +249,7 @@ struct SettingsView: View {
                             divider
                             HStack {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text("Edge Control v\(updater.currentVersion)")
+                                    Text("Motion Pad v\(updater.currentVersion)")
                                         .font(.system(size: 12, weight: .medium))
                                     updateStatusView
                                 }
@@ -289,7 +289,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.secondary)
                             Link("GitHub — chahat-ji/Edge-Control", destination: URL(string: "https://github.com/chahat-ji/Edge-Control")!)
                                 .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(EdgeControlTheme.accent)
+                                .foregroundStyle(MotionPadTheme.accent)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
@@ -314,11 +314,11 @@ struct SettingsView: View {
         case .upToDate(let v):
             Text("You're up to date (v\(v))").font(.system(size: 10)).foregroundStyle(.green)
         case .available(let v, _, _, _, _):
-            Text("Version \(v) is available").font(.system(size: 10, weight: .semibold)).foregroundStyle(EdgeControlTheme.accent)
+            Text("Version \(v) is available").font(.system(size: 10, weight: .semibold)).foregroundStyle(MotionPadTheme.accent)
         case .downloading(let v, let p):
             Text("Downloading \(v)… \(Int(p * 100))%").font(.system(size: 10)).foregroundStyle(.secondary)
         case .installing(let v):
-            Text("Installing \(v) & relaunching…").font(.system(size: 10, weight: .semibold)).foregroundStyle(EdgeControlTheme.accent)
+            Text("Installing \(v) & relaunching…").font(.system(size: 10, weight: .semibold)).foregroundStyle(MotionPadTheme.accent)
         case .downloaded:
             Text("Downloaded — opened in Finder").font(.system(size: 10)).foregroundStyle(.green)
         case .error(let msg):
@@ -432,7 +432,7 @@ struct CornerPickerView: View {
             HStack(spacing: 8) {
                 Image(systemName: current.symbolName)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(EdgeControlTheme.accent)
+                    .foregroundStyle(MotionPadTheme.accent)
                     .frame(width: 22)
 
                 Text(corner.label.uppercased())
@@ -628,7 +628,7 @@ private struct ShortcutRecorderRow: View {
             HStack(spacing: 6) {
                 Text(saved != nil ? "Shortcut: \(saved!.displayString)" : "Pick up to 3 keys (modifiers + 1 key)")
                     .font(.system(size: 10.5, weight: saved != nil ? .semibold : .regular, design: .rounded))
-                    .foregroundStyle(saved != nil ? EdgeControlTheme.accent : .secondary)
+                    .foregroundStyle(saved != nil ? MotionPadTheme.accent : .secondary)
                     .lineLimit(1)
 
                 Spacer(minLength: 0)

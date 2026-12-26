@@ -36,7 +36,7 @@ public final class UpdateChecker: ObservableObject {
     }
 
     private static let releaseRepo = "chahat-ji/Edge-Control"
-    private static let defaultBundleID = "com.local.edgecontrol"
+    private static let defaultBundleID = "com.local.motionpad"
 
     @Published public var status: Status = .idle
 
@@ -156,7 +156,7 @@ public final class UpdateChecker: ObservableObject {
 
         status = .checking
         var request = URLRequest(url: url, timeoutInterval: 10)
-        request.setValue("EdgeControl/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("MotionPad/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -230,7 +230,7 @@ public final class UpdateChecker: ObservableObject {
         }
 
         let fm = FileManager.default
-        let workDir = fm.temporaryDirectory.appendingPathComponent("EdgeControlUpdate-\(UUID().uuidString)", isDirectory: true)
+        let workDir = fm.temporaryDirectory.appendingPathComponent("MotionPadUpdate-\(UUID().uuidString)", isDirectory: true)
         var stagedAppURL: URL?
 
         status = .downloading(version: version, progress: 0.05)
@@ -277,7 +277,7 @@ public final class UpdateChecker: ObservableObject {
             // Verify the staged copy as well
             try Self.verifyAppBundle(at: staged, expectedBundleID: currentBundleID)
 
-            let scriptURL = fm.temporaryDirectory.appendingPathComponent("edgecontrol_update_\(token).sh")
+            let scriptURL = fm.temporaryDirectory.appendingPathComponent("motionpad_update_\(token).sh")
             let script = Self.buildSwapScript(
                 pid: ProcessInfo.processInfo.processIdentifier,
                 targetApp: currentAppURL,
@@ -340,7 +340,7 @@ public final class UpdateChecker: ObservableObject {
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
         var request = URLRequest(url: url, timeoutInterval: 60)
-        request.setValue("EdgeControl/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("MotionPad/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -441,7 +441,7 @@ public final class UpdateChecker: ObservableObject {
         }
 
         let apps = entries.filter { $0.pathExtension.lowercased() == "app" }
-        if let preferred = apps.first(where: { $0.lastPathComponent == "Edge Control.app" }) {
+        if let preferred = apps.first(where: { $0.lastPathComponent == "Motion Pad.app" }) {
             return preferred
         }
         return apps.first

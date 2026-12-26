@@ -1,14 +1,14 @@
-# Edge Control for Windows — BRIEF 2 (v2 feature round)
+# Motion Pad for Windows — BRIEF 2 (v2 feature round)
 
 Read `docs/BRIEF.md` first (toolchain rules: **C# 5 only**, in-box `csc.exe`, XAML loaded at runtime, per-file
 `XxxNative` P/Invoke classes, WinRT polled not awaited). This brief **overrides** BRIEF.md where they differ.
 
 ## Repo layout (changed!)
 This is now a monorepo. The Windows app lives in `windows\` (your working dir for everything below):
-`C:\Users\ttc4030\Desktop\Edge Control\windows\{src,ui,tests,docs,build.ps1,VERSION,app.manifest}`.
+`C:\Users\ttc4030\Desktop\Motion Pad\windows\{src,ui,tests,docs,build.ps1,VERSION,app.manifest}`.
 The macOS app is in `..\mac` — **never touch it**. Design reference images: `..\docs\reference\Image (2..5).jpg`
 (macOS HUD + settings reference — look at them with the Read tool).
-Build outputs go to `windows\build` and `windows\dist`. A user-run `EdgeControl.exe` in the old `..\dist`
+Build outputs go to `windows\build` and `windows\dist`. A user-run `MotionPad.exe` in the old `..\dist`
 may be running; never kill processes you did not start.
 
 **csc quirk:** in Git Bash, pass source files with BACKSLASH relative paths (`'src\X.cs'`); forward-slash
@@ -58,7 +58,7 @@ per media tap, per corner action. It does NOT play sound itself.
 
 ## Module ownership + public APIs
 
-### `src/Icons.cs` + `src/Hud.cs` (+ `ui/Hud.xaml` if you want, embedded as `EdgeControl.Hud.xaml`) — HUD agent
+### `src/Icons.cs` + `src/Hud.cs` (+ `ui/Hud.xaml` if you want, embedded as `MotionPad.Hud.xaml`) — HUD agent
 ```csharp
 public static class Icons {
   public const string FontFamily = "Segoe Fluent Icons, Segoe MDL2 Assets";

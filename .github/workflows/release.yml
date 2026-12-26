@@ -1,8 +1,8 @@
 name: Release
 
 # One tag (vX.Y.Z) builds BOTH apps and publishes them on ONE GitHub release:
-#   - Edge-Control-vX.Y.Z.dmg / .zip          (macOS)
-#   - Edge-Control-Windows-vX.Y.Z.exe         (Windows)
+#   - Motion-Pad-vX.Y.Z.dmg / .zip          (macOS)
+#   - Motion-Pad-Windows-vX.Y.Z.exe         (Windows)
 # Both in-app updaters read `releases/latest`, so they must share the release.
 #
 # Push a tag to publish:   git tag v1.4.0 && git push origin v1.4.0
@@ -52,7 +52,7 @@ jobs:
         working-directory: mac
     steps:
       - uses: actions/checkout@v4
-      - name: Build Edge Control.app & DMG
+      - name: Build Motion Pad.app & DMG
         run: |
           chmod +x scripts/build_app.sh scripts/build_dmg.sh
           ./scripts/build_dmg.sh "${{ needs.check-version.outputs.ver }}"
@@ -60,8 +60,8 @@ jobs:
         with:
           name: mac
           path: |
-            mac/build/Edge-Control-v${{ needs.check-version.outputs.ver }}.dmg
-            mac/build/Edge-Control-v${{ needs.check-version.outputs.ver }}.zip
+            mac/build/Motion-Pad-v${{ needs.check-version.outputs.ver }}.dmg
+            mac/build/Motion-Pad-v${{ needs.check-version.outputs.ver }}.zip
 
   windows:
     name: Build Windows (EXE)
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: windows/dist/Edge-Control-Windows-v${{ needs.check-version.outputs.ver }}.exe
+          path: windows/dist/Motion-Pad-Windows-v${{ needs.check-version.outputs.ver }}.exe
 
   publish:
     name: Publish GitHub release
@@ -92,6 +92,6 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            artifacts/Edge-Control-v${{ needs.check-version.outputs.ver }}.dmg
-            artifacts/Edge-Control-v${{ needs.check-version.outputs.ver }}.zip
-            artifacts/Edge-Control-Windows-v${{ needs.check-version.outputs.ver }}.exe
+            artifacts/Motion-Pad-v${{ needs.check-version.outputs.ver }}.dmg
+            artifacts/Motion-Pad-v${{ needs.check-version.outputs.ver }}.zip
+            artifacts/Motion-Pad-Windows-v${{ needs.check-version.outputs.ver }}.exe

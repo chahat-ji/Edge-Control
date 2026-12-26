@@ -1,11 +1,11 @@
-// Edge Control for Windows - console tests for GestureEngine (C# 5).
+// Motion Pad for Windows - console tests for GestureEngine (C# 5).
 // Build: csc -out:ectests.exe src/Settings.cs src/Contracts.cs src/GestureEngine.cs tests/GestureEngineTests.cs
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace EdgeControl.Tests
+namespace MotionPad.Tests
 {
     internal sealed class FakeActions : IEdgeActions
     {

@@ -46,7 +46,7 @@ private final class AccessibilityGuideModel: ObservableObject {
 }
 
 /// Native macOS 27-style animated slideshow guiding users to remove (`−`) and re-add (`+`)
-/// Edge Control in Privacy & Security -> Device Control and Data Access (Accessibility).
+/// Motion Pad in Privacy & Security -> Device Control and Data Access (Accessibility).
 struct AccessibilityGuideView: View {
     @StateObject private var model = AccessibilityGuideModel()
     var isInitialSetup: Bool = false
@@ -54,17 +54,17 @@ struct AccessibilityGuideView: View {
     var onOpenApp: () -> Void
 
     private let stepTitles = [
-        "1. Remove the old Edge Control entry",
+        "1. Remove the old Motion Pad entry",
         "2. Click + to open Applications",
-        "3. Select Edge Control & click Open",
+        "3. Select Motion Pad & click Open",
         "4. Make sure the toggle is ON"
     ]
 
     private let stepDescriptions = [
-        "In Device Control and Data Access, select Edge Control and click the − button.",
+        "In Device Control and Data Access, select Motion Pad and click the − button.",
         "Click the + button at the bottom of the list to add the updated app.",
-        "Open Applications, choose Edge Control, and click the blue Open button.",
-        "Edge Control detects permission automatically — no restart needed."
+        "Open Applications, choose Motion Pad, and click the blue Open button.",
+        "Motion Pad detects permission automatically — no restart needed."
     ]
 
     var body: some View {
@@ -72,16 +72,16 @@ struct AccessibilityGuideView: View {
             // Header
             HStack(alignment: .top, spacing: 14) {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(EdgeControlTheme.accent.opacity(0.18))
+                    .fill(MotionPadTheme.accent.opacity(0.18))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(EdgeControlTheme.accent.opacity(0.38), lineWidth: 0.9)
+                            .strokeBorder(MotionPadTheme.accent.opacity(0.38), lineWidth: 0.9)
                     )
                     .frame(width: 44, height: 44)
                     .overlay(
                         Image(systemName: "checkmark.shield.fill")
                             .font(.system(size: 21, weight: .semibold))
-                            .foregroundStyle(EdgeControlTheme.accent)
+                            .foregroundStyle(MotionPadTheme.accent)
                     )
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -174,7 +174,7 @@ struct AccessibilityGuideView: View {
                 Spacer()
                 ForEach(0..<AccessibilityGuideModel.stepCount, id: \.self) { i in
                     Capsule()
-                        .fill(i == model.stepIndex ? EdgeControlTheme.accent : Color.white.opacity(0.25))
+                        .fill(i == model.stepIndex ? MotionPadTheme.accent : Color.white.opacity(0.25))
                         .frame(width: i == model.stepIndex ? 22 : 7, height: 7)
                         .onTapGesture { model.select(i) }
                 }
@@ -297,7 +297,7 @@ struct AccessibilityGuideView: View {
 
                     if step != 1 {
                         appRow(
-                            name: "Edge Control",
+                            name: "Motion Pad",
                             isEdge: true,
                             color: .blue,
                             selected: step == 0,
@@ -312,12 +312,12 @@ struct AccessibilityGuideView: View {
                     if step != 3 {
                         Divider().overlay(Color.white.opacity(0.08))
                         HStack(spacing: 6) {
-                            footerIcon("+", highlight: step == 1 ? EdgeControlTheme.accent : nil)
+                            footerIcon("+", highlight: step == 1 ? MotionPadTheme.accent : nil)
                             Rectangle().fill(Color.white.opacity(0.15)).frame(width: 0.8, height: 12)
                             footerIcon("−", highlight: step == 0 ? Color(red: 1.0, green: 0.36, blue: 0.42) : nil)
                             Text(step == 0 ? "Remove old entry" : "Add updated app")
                                 .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(step == 0 ? Color(red: 1.0, green: 0.62, blue: 0.66) : EdgeControlTheme.accent)
+                                .foregroundStyle(step == 0 ? Color(red: 1.0, green: 0.62, blue: 0.66) : MotionPadTheme.accent)
                                 .padding(.leading, 4)
                             Spacer()
                         }
@@ -345,7 +345,7 @@ struct AccessibilityGuideView: View {
             ("Calculator", .gray, false),
             ("Calendar", .red, false),
             ("Clock", .secondary, false),
-            ("Edge Control", .cyan, true),
+            ("Motion Pad", .cyan, true),
             ("Mail", .blue, false),
             ("Safari", .teal, false)
         ]
@@ -408,8 +408,8 @@ struct AccessibilityGuideView: View {
                 }
                 Spacer()
                 edgeAppIcon(size: 62)
-                    .shadow(color: EdgeControlTheme.accent.opacity(0.35), radius: 12)
-                Text("Edge Control")
+                    .shadow(color: MotionPadTheme.accent.opacity(0.35), radius: 12)
+                Text("Motion Pad")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.top, 4)
@@ -497,7 +497,7 @@ struct AccessibilityGuideView: View {
                         TimelineView(.animation) { timeline in
                             let wave = 0.5 - 0.5 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi)
                             Capsule()
-                                .strokeBorder(EdgeControlTheme.accent.opacity(wave * 0.95), lineWidth: 2)
+                                .strokeBorder(MotionPadTheme.accent.opacity(wave * 0.95), lineWidth: 2)
                                 .scaleEffect(1.0 + wave * 0.25)
                         }
                         .allowsHitTesting(false)
@@ -529,13 +529,24 @@ struct AccessibilityGuideView: View {
     }
 
     private func edgeAppIcon(size: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-            .fill(LinearGradient(colors: [Color(white: 0.34), Color(white: 0.14)], startPoint: .top, endPoint: .bottom))
-            .overlay(
-                RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)
-                    .strokeBorder(EdgeControlTheme.accent.opacity(0.85), lineWidth: max(0.8, size * 0.04))
-                    .padding(size * 0.16)
-            )
-            .frame(width: size, height: size)
+        Group {
+            if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "png"),
+               let nsImg = NSImage(contentsOf: url) {
+                Image(nsImage: nsImg)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous))
+            } else {
+                RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(white: 0.34), Color(white: 0.14)], startPoint: .top, endPoint: .bottom))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)
+                            .strokeBorder(MotionPadTheme.accent.opacity(0.85), lineWidth: max(0.8, size * 0.04))
+                            .padding(size * 0.16)
+                    )
+            }
+        }
+        .frame(width: size, height: size)
     }
 }

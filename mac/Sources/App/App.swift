@@ -4,7 +4,7 @@ import Combine
 import SwiftUI
 
 @main
-enum EdgeControlMain {
+enum MotionPadMain {
     static func main() {
         let app = NSApplication.shared
         let delegate = AppDelegate()
@@ -136,10 +136,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            let img = NSImage(systemSymbolName: "rectangle.inset.filled", accessibilityDescription: "Edge Control")
-            img?.isTemplate = true
+            let img: NSImage?
+            if let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png"),
+               let loaded = NSImage(contentsOf: url) {
+                loaded.size = NSSize(width: 18, height: 18)
+                loaded.isTemplate = true
+                loaded.accessibilityDescription = "Motion Pad"
+                img = loaded
+            } else {
+                let fallback = NSImage(systemSymbolName: "rectangle.inset.filled", accessibilityDescription: "Motion Pad")
+                fallback?.isTemplate = true
+                img = fallback
+            }
             button.image = img
-            button.toolTip = "Edge Control"
+            button.toolTip = "Motion Pad"
             button.target = self
             button.action = #selector(togglePopover(_:))
         }
@@ -269,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSApp.terminate(nil)
             return true
         }
-        // Hide window instead of quitting so Edge Control keeps running in background
+        // Hide window instead of quitting so Motion Pad keeps running in background
         sender.orderOut(nil)
         return false
     }
@@ -299,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Edge Control"
+        window.title = "Motion Pad"
         window.titleVisibility = .visible
         window.titlebarAppearsTransparent = true
         window.level = .normal
@@ -379,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        win.title = "Welcome to Edge Control"
+        win.title = "Welcome to Motion Pad"
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.isMovableByWindowBackground = true

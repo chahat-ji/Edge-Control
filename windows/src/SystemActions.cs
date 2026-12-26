@@ -1,4 +1,4 @@
-// Edge Control for Windows - system side effects (volume, brightness, media, corner actions, HUD feedback). C# 5.
+// Motion Pad for Windows - system side effects (volume, brightness, media, corner actions, HUD feedback). C# 5.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -12,7 +12,7 @@ using Windows.Foundation;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 
-namespace EdgeControl
+namespace MotionPad
 {
     /// <summary>
     /// Implements IEdgeActions. Every interface method returns immediately; work runs on background workers:
@@ -77,11 +77,11 @@ namespace EdgeControl
         {
             this.settings = settings;
 
-            actionThread = StartThread(ActionLoop, "EdgeControl.Actions", false);
-            audioThread = StartThread(AudioLoop, "EdgeControl.Audio", true);
-            hudThread = StartThread(HudLoop, "EdgeControl.HudPump", false);
-            brightnessThread = StartThread(BrightnessLoop, "EdgeControl.Brightness", false);
-            mediaThread = StartThread(MediaLoop, "EdgeControl.Media", true);
+            actionThread = StartThread(ActionLoop, "MotionPad.Actions", false);
+            audioThread = StartThread(AudioLoop, "MotionPad.Audio", true);
+            hudThread = StartThread(HudLoop, "MotionPad.HudPump", false);
+            brightnessThread = StartThread(BrightnessLoop, "MotionPad.Brightness", false);
+            mediaThread = StartThread(MediaLoop, "MotionPad.Media", true);
 
             if (settings != null && settings.TickSoundEnabled) TickSound.Prewarm();
         }

@@ -1,4 +1,4 @@
-// Edge Control for Windows - precision touchpad input host (C# 5).
+// Motion Pad for Windows - precision touchpad input host (C# 5).
 // Owns a dedicated input thread with a hidden window that receives raw HID input from Windows
 // Precision Touchpads (usage page 0x0D / usage 0x05), parses contacts with hid.dll, feeds the
 // GestureEngine, and optionally installs a low-level mouse hook to freeze the cursor and
@@ -8,7 +8,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace EdgeControl
+namespace MotionPad
 {
     public sealed class InputHost : IDisposable
     {
@@ -76,7 +76,7 @@ namespace EdgeControl
             if (disposed || thread != null) return;
             thread = new Thread(ThreadMain);
             thread.IsBackground = true;
-            thread.Name = "EdgeControl touchpad input";
+            thread.Name = "MotionPad touchpad input";
             thread.Start();
             ready.WaitOne(3000);
         }
@@ -135,7 +135,7 @@ namespace EdgeControl
             hInstance = InputNative.GetModuleHandle(null);
             wndProcDelegate = WindowProc;
             hookDelegate = HookProc;
-            className = "EdgeControl.InputHost." + Guid.NewGuid().ToString("N");
+            className = "MotionPad.InputHost." + Guid.NewGuid().ToString("N");
 
             InputNative.WNDCLASSEX wc = new InputNative.WNDCLASSEX();
             wc.cbSize = (uint)Marshal.SizeOf(typeof(InputNative.WNDCLASSEX));
@@ -144,7 +144,7 @@ namespace EdgeControl
             wc.lpszClassName = className;
             if (InputNative.RegisterClassEx(ref wc) == 0) return false;
 
-            IntPtr h = InputNative.CreateWindowEx(InputNative.WS_EX_TOOLWINDOW, className, "Edge Control Input",
+            IntPtr h = InputNative.CreateWindowEx(InputNative.WS_EX_TOOLWINDOW, className, "Motion Pad Input",
                 InputNative.WS_POPUP, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, hInstance, IntPtr.Zero);
             if (h == IntPtr.Zero) return false;
             hwnd = h;

@@ -1,16 +1,16 @@
 <#
 .SYNOPSIS
-  Builds Edge Control for Windows with the in-box .NET Framework 4.x C# compiler (no SDK needed).
+  Builds Motion Pad for Windows with the in-box .NET Framework 4.x C# compiler (no SDK needed).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File build.ps1            # icon (if missing) + exe + tests
   powershell -ExecutionPolicy Bypass -File build.ps1 -Clean     # regenerate icon, rebuild everything
   powershell -ExecutionPolicy Bypass -File build.ps1 -NoTest    # skip unit tests
   powershell -ExecutionPolicy Bypass -File build.ps1 -Test      # only build + run unit tests
-  powershell -ExecutionPolicy Bypass -File build.ps1 -IconOnly  # only (re)generate build\EdgeControl.ico
+  powershell -ExecutionPolicy Bypass -File build.ps1 -IconOnly  # only (re)generate build\MotionPad.ico
   powershell -ExecutionPolicy Bypass -File build.ps1 -Version 1.4.0   # stamp a version (default: windows\VERSION)
 
-  Outputs: dist\EdgeControl.exe and a copy dist\Edge-Control-Windows-v<Version>.exe (the release asset the
+  Outputs: dist\MotionPad.exe and a copy dist\Motion-Pad-Windows-v<Version>.exe (the release asset the
   in-app updater looks for).
 #>
 [CmdletBinding()]
@@ -33,8 +33,8 @@ Set-StrictMode -Version 2.0
 $root     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $buildDir = Join-Path $root 'build'
 $distDir  = Join-Path $root 'dist'
-$iconPath = Join-Path $buildDir 'EdgeControl.ico'
-$exePath  = Join-Path $distDir 'EdgeControl.exe'
+$iconPath = Join-Path $buildDir 'MotionPad.ico'
+$exePath  = Join-Path $distDir 'MotionPad.exe'
 $srcDir   = if ([System.IO.Path]::IsPathRooted($SourceDir)) { $SourceDir } else { Join-Path $root $SourceDir }
 
 function Fail([string]$msg) {
@@ -150,7 +150,7 @@ function New-TrackpadBitmap([int]$s) {
     return $bmp
 }
 
-function New-EdgeControlIcon([string]$path) {
+function New-MotionPadIcon([string]$path) {
     Add-Type -AssemblyName System.Drawing
     $sizes = @(16, 20, 24, 32, 40, 48, 64, 256)
     $pngs = @()
@@ -217,7 +217,14 @@ function Save-IconPreview([string]$path) {
     Write-Host "Icon preview: $path"
 }
 
-if ($Clean -or -not (Test-Path $iconPath)) { New-EdgeControlIcon $iconPath }
+$bundledIcon = Join-Path $root 'assets\MotionPad.ico'
+if (Test-Path $bundledIcon) {
+    New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+    Copy-Item -Force $bundledIcon $iconPath
+    Write-Host "Using bundled icon: $bundledIcon"
+} elseif ($Clean -or -not (Test-Path $iconPath)) {
+    New-MotionPadIcon $iconPath
+}
 if ($IconPreview) { Save-IconPreview $IconPreview }
 if ($IconOnly) { exit 0 }
 
@@ -274,14 +281,14 @@ if (-not $Test) {
     $verText = "using System.Reflection;`r`n[assembly: AssemblyVersion(`"$Version.0`")]`r`n[assembly: AssemblyFileVersion(`"$Version.0`")]`r`n[assembly: AssemblyInformationalVersion(`"$Version`")]`r`n"
     [System.IO.File]::WriteAllText($verInfo, $verText, (New-Object System.Text.UTF8Encoding($false)))
     $sources += $verInfo
-    Write-Host "Building Edge Control version $Version"
+    Write-Host "Building Motion Pad version $Version"
     $manifest = Join-Path $root 'app.manifest'
     if (-not (Test-Path $manifest)) { Fail "Missing $manifest" }
 
     $cscArgs = @('/nologo', '/target:winexe', '/optimize+', '/platform:anycpu', '/utf8output', '/codepage:65001',
         "/out:$exePath", "/win32icon:$iconPath", "/win32manifest:$manifest",
-        "/resource:$xaml,EdgeControl.SettingsWindow.xaml")
-    if (Test-Path $hudXaml) { $cscArgs += "/resource:$hudXaml,EdgeControl.Hud.xaml" }
+        "/resource:$xaml,MotionPad.SettingsWindow.xaml")
+    if (Test-Path $hudXaml) { $cscArgs += "/resource:$hudXaml,MotionPad.Hud.xaml" }
     foreach ($r in $refs) { $cscArgs += "/reference:$r" }
     $cscArgs += $sources
 
@@ -303,7 +310,7 @@ if (-not $NoTest) {
     if ($missing.Count -gt 0) {
         Write-Warning ("Skipping tests; missing: " + ($missing -join ', '))
     } else {
-        $testExe = Join-Path $buildDir 'EdgeControlTests.exe'
+        $testExe = Join-Path $buildDir 'MotionPadTests.exe'
         $targs = @('/nologo', '/target:exe', '/optimize+', '/platform:anycpu', '/codepage:65001', "/out:$testExe",
             "/reference:$(Join-Path $fw 'System.dll')", "/reference:$(Join-Path $fw 'System.Core.dll')") + $testSrc
         Write-Host 'Compiling tests'
@@ -319,7 +326,7 @@ if (-not $NoTest) {
 if (-not $Test) {
     $size = (Get-Item $exePath).Length
     Write-Host ("Built {0} ({1:N0} bytes, {2:N1} KB)" -f $exePath, $size, ($size / 1KB)) -ForegroundColor Green
-    $assetPath = Join-Path $distDir "Edge-Control-Windows-v$Version.exe"
+    $assetPath = Join-Path $distDir "Motion-Pad-Windows-v$Version.exe"
     Copy-Item -Force $exePath $assetPath
     Write-Host "Release asset: $assetPath" -ForegroundColor Green
 }

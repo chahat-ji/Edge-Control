@@ -1,10 +1,10 @@
-// Edge Control for Windows - notification area (tray) icon, pure Win32 (C# 5, no WinForms).
+// Motion Pad for Windows - notification area (tray) icon, pure Win32 (C# 5, no WinForms).
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 
-namespace EdgeControl
+namespace MotionPad
 {
     /// <summary>
     /// Tray icon with a native popup menu. Must be created, used and disposed on the UI thread.
@@ -27,7 +27,7 @@ namespace EdgeControl
         private HwndSource source;
         private IntPtr hIcon;
         private bool ownsIcon;
-        private string tooltip = "Edge Control";
+        private string tooltip = "Motion Pad";
         private bool added;
         private bool disposed;
 
@@ -43,7 +43,7 @@ namespace EdgeControl
             taskbarCreatedMsg = (int)TrayNative.RegisterWindowMessageW("TaskbarCreated");
 
             // A hidden top-level window (not message-only) so the "TaskbarCreated" broadcast reaches us.
-            HwndSourceParameters p = new HwndSourceParameters("EdgeControl.TrayWindow");
+            HwndSourceParameters p = new HwndSourceParameters("MotionPad.TrayWindow");
             p.WindowStyle = unchecked((int)TrayNative.WS_POPUP);
             p.ExtendedWindowStyle = TrayNative.WS_EX_TOOLWINDOW;
             p.Width = 0;
@@ -65,7 +65,7 @@ namespace EdgeControl
         public void Refresh(string tooltipText)
         {
             if (disposed) return;
-            tooltip = string.IsNullOrEmpty(tooltipText) ? "Edge Control" : tooltipText;
+            tooltip = string.IsNullOrEmpty(tooltipText) ? "Motion Pad" : tooltipText;
             if (tooltip.Length > 127) tooltip = tooltip.Substring(0, 127);
             if (!added) { AddIcon(); return; }
             TrayNative.NOTIFYICONDATAW d = NewData();
@@ -242,7 +242,7 @@ namespace EdgeControl
             int cmd = 0;
             try
             {
-                TrayNative.AppendMenuW(menu, TrayNative.MF_STRING, new IntPtr(CmdOpen), "Open Edge Control");
+                TrayNative.AppendMenuW(menu, TrayNative.MF_STRING, new IntPtr(CmdOpen), "Open Motion Pad");
                 TrayNative.AppendMenuW(menu, TrayNative.MF_STRING | (settings.Enabled ? TrayNative.MF_CHECKED : 0),
                     new IntPtr(CmdEnabled), "Enabled");
                 TrayNative.AppendMenuW(menu, TrayNative.MF_SEPARATOR, IntPtr.Zero, null);

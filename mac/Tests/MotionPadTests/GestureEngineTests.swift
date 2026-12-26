@@ -1,5 +1,5 @@
 import XCTest
-@testable import EdgeControl
+@testable import MotionPad
 
 final class GestureEngineTests: XCTestCase {
     func testClassifyEdgeRespectsWidthAndActiveArea() {
@@ -182,22 +182,22 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testCanReplaceInPlaceRejectsReadOnlyLocations() {
-        XCTAssertFalse(UpdateChecker.canReplaceInPlace(appURL: URL(fileURLWithPath: "/Volumes/Edge Control/Edge Control.app")))
-        XCTAssertFalse(UpdateChecker.canReplaceInPlace(appURL: URL(fileURLWithPath: "/private/var/folders/xx/AppTranslocation/ABC/d/Edge Control.app")))
+        XCTAssertFalse(UpdateChecker.canReplaceInPlace(appURL: URL(fileURLWithPath: "/Volumes/Motion Pad/Motion Pad.app")))
+        XCTAssertFalse(UpdateChecker.canReplaceInPlace(appURL: URL(fileURLWithPath: "/private/var/folders/xx/AppTranslocation/ABC/d/Motion Pad.app")))
         XCTAssertFalse(UpdateChecker.canReplaceInPlace(appURL: URL(fileURLWithPath: "/tmp/not-an-app")))
     }
 
     func testSwapScriptQuotesPathsAndIncludesRollback() {
         let script = UpdateChecker.buildSwapScript(
             pid: 12345,
-            targetApp: URL(fileURLWithPath: "/Applications/Edge Control.app"),
-            stagedApp: URL(fileURLWithPath: "/Applications/.Edge Control.app.update-1"),
-            backupApp: URL(fileURLWithPath: "/Applications/.Edge Control.app.backup-1"),
+            targetApp: URL(fileURLWithPath: "/Applications/Motion Pad.app"),
+            stagedApp: URL(fileURLWithPath: "/Applications/.Motion Pad.app.update-1"),
+            backupApp: URL(fileURLWithPath: "/Applications/.Motion Pad.app.backup-1"),
             workDir: URL(fileURLWithPath: "/tmp/work dir"),
             scriptFile: URL(fileURLWithPath: "/tmp/swap.sh")
         )
         XCTAssertTrue(script.contains("PID=12345"))
-        XCTAssertTrue(script.contains("'/Applications/Edge Control.app'"))
+        XCTAssertTrue(script.contains("'/Applications/Motion Pad.app'"))
         XCTAssertTrue(script.contains("mv \"$BACKUP\" \"$TARGET\""))
         XCTAssertTrue(script.contains("open \"$TARGET\""))
     }

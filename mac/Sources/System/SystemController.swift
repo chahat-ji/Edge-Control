@@ -59,8 +59,8 @@ public final class SystemController {
     private var hidConnect: io_connect_t = 0
     private var brightnessTarget: Double = 0.6
     private var brightnessRampToken: UInt64 = 0
-    private let brightnessQueue = DispatchQueue(label: "com.local.edgecontrol.brightness", qos: .userInteractive)
-    private let seekQueue = DispatchQueue(label: "com.local.edgecontrol.seek", qos: .userInteractive)
+    private let brightnessQueue = DispatchQueue(label: "com.local.motionpad.brightness", qos: .userInteractive)
+    private let seekQueue = DispatchQueue(label: "com.local.motionpad.seek", qos: .userInteractive)
     private let seekLock = NSLock()
     private var seekProcess: Process?
     private var seekStdin: FileHandle?
@@ -888,7 +888,7 @@ public final class SystemController {
     private func triggerNativeScreenshot() {
         if AXIsProcessTrusted() {
             // Native macOS interactive selection -> clipboard (Ctrl+Cmd+Shift+4).
-            // Handled by WindowServer / screencaptureui so TCC never blames Edge Control.
+            // Handled by WindowServer / screencaptureui so TCC never blames Motion Pad.
             postKeyCombo(keyCode: 21, flags: [.maskCommand, .maskShift, .maskControl])
             return
         }

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_BINARY="EdgeControl"
-APP_DISPLAY="Edge Control"
+APP_BINARY="MotionPad"
+APP_DISPLAY="Motion Pad"
 BUILD_DIR="$ROOT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_DISPLAY.app"
 CONFIG="${1:-release}"
@@ -29,6 +29,12 @@ cp "$ROOT_DIR/Config/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 if [[ -f "$ROOT_DIR/Config/AppIcon.icns" ]]; then
     cp "$ROOT_DIR/Config/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 fi
+if [[ -f "$ROOT_DIR/Config/AppIcon.png" ]]; then
+    cp "$ROOT_DIR/Config/AppIcon.png" "$APP_BUNDLE/Contents/Resources/AppIcon.png"
+fi
+if [[ -f "$ROOT_DIR/Config/MenuBarIcon.png" ]]; then
+    cp "$ROOT_DIR/Config/MenuBarIcon.png" "$APP_BUNDLE/Contents/Resources/MenuBarIcon.png"
+fi
 if [[ -f "$ROOT_DIR/Config/seek_helper.swift" ]]; then
     cp "$ROOT_DIR/Config/seek_helper.swift" "$APP_BUNDLE/Contents/Resources/seek_helper.swift"
 fi
@@ -38,7 +44,7 @@ if [[ "$CONFIG" == "release" ]]; then
 fi
 
 codesign --force --deep --sign - \
-    --entitlements "$ROOT_DIR/Config/EdgeControl.entitlements" \
+    --entitlements "$ROOT_DIR/Config/MotionPad.entitlements" \
     "$APP_BUNDLE"
 
 echo ""

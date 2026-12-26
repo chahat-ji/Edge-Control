@@ -1,11 +1,11 @@
-// Edge Control for Windows - custom corner actions: keyboard shortcut, open URL, open app. C# 5.
+// Motion Pad for Windows - custom corner actions: keyboard shortcut, open URL, open app. C# 5.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 
-namespace EdgeControl
+namespace MotionPad
 {
     /// <summary>
     /// Pure parsing/formatting helpers for shortcuts plus the side-effecting senders. Nothing here throws;

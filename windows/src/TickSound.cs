@@ -1,9 +1,9 @@
-// Edge Control for Windows - the macOS app's synthesized tick sound (no files), never overlapping. C# 5.
+// Motion Pad for Windows - the macOS app's synthesized tick sound (no files), never overlapping. C# 5.
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace EdgeControl
+namespace MotionPad
 {
     /// <summary>
     /// Play() only signals a dedicated worker (never blocks, never throws). The worker owns one persistent
@@ -63,7 +63,7 @@ namespace EdgeControl
                     AutoResetEvent s = new AutoResetEvent(false);
                     Thread t = new Thread(delegate() { Run(s); });
                     t.IsBackground = true;
-                    t.Name = "EdgeControl.Tick";
+                    t.Name = "MotionPad.Tick";
                     t.Priority = ThreadPriority.AboveNormal;
                     signal = s;
                     worker = t;
