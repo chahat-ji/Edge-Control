@@ -1014,30 +1014,7 @@ private struct ShortcutRecorderRow: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: recorder.isRecording ? "record.circle" : "keyboard")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(recorder.isRecording ? Color.red : MotionPadTheme.accent)
-                        Text(recorder.isRecording
-                             ? "Press shortcut… (Esc cancels)"
-                             : (saved?.displayString ?? "Click to Record"))
-                            .font(.system(size: 11, weight: saved != nil || recorder.isRecording ? .semibold : .medium, design: .rounded))
-                            .foregroundStyle(recorder.isRecording ? Color.red : .primary)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(recorder.isRecording
-                                  ? Color.red.opacity(0.12)
-                                  : (scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(recorder.isRecording ? Color.red.opacity(0.65) : (scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.12)), lineWidth: 0.9)
-                    )
+                    recordButtonLabel(saved: saved)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Record shortcut for \(corner.label)")
@@ -1109,6 +1086,42 @@ private struct ShortcutRecorderRow: View {
                 recorder.stop()
             }
         }
+    }
+
+    private func recordButtonLabel(saved: CustomShortcut?) -> some View {
+        let recording: Bool = recorder.isRecording
+        let iconName: String = recording ? "record.circle" : "keyboard"
+        let iconColor: Color = recording ? .red : MotionPadTheme.accent
+        let titleText: String = recording ? "Press shortcut… (Esc cancels)" : (saved?.displayString ?? "Click to Record")
+        let titleWeight: Font.Weight = (saved != nil || recording) ? .semibold : .medium
+        let textColor: Color = recording ? .red : .primary
+        let bgFill: Color = recording
+            ? Color.red.opacity(0.12)
+            : (scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+        let strokeCol: Color = recording
+            ? Color.red.opacity(0.65)
+            : (scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.12))
+
+        return HStack(spacing: 6) {
+            Image(systemName: iconName)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(iconColor)
+            Text(titleText)
+                .font(.system(size: 11, weight: titleWeight, design: .rounded))
+                .foregroundStyle(textColor)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(bgFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(strokeCol, lineWidth: 0.9)
+        )
     }
 
     private func modifierMenuButton(_ title: String, flag: NSEvent.ModifierFlags) -> some View {
