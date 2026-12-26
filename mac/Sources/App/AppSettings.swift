@@ -171,16 +171,18 @@ public struct ShortcutKeyToken: Hashable, Identifiable {
         ShortcutKeyToken(id: "right", label: "→ Right", symbol: "→", keyCode: 124, modifierFlag: nil),
         ShortcutKeyToken(id: "down", label: "↓ Down", symbol: "↓", keyCode: 125, modifierFlag: nil),
         ShortcutKeyToken(id: "up", label: "↑ Up", symbol: "↑", keyCode: 126, modifierFlag: nil),
-        // Punctuation
+        // Punctuation & additional keys
         ShortcutKeyToken(id: "minus", label: "- Minus", symbol: "-", keyCode: 27, modifierFlag: nil),
         ShortcutKeyToken(id: "equal", label: "= Equal", symbol: "=", keyCode: 24, modifierFlag: nil),
         ShortcutKeyToken(id: "lbracket", label: "[ Bracket", symbol: "[", keyCode: 33, modifierFlag: nil),
         ShortcutKeyToken(id: "rbracket", label: "] Bracket", symbol: "]", keyCode: 30, modifierFlag: nil),
+        ShortcutKeyToken(id: "backslash", label: "\\ Backslash", symbol: "\\", keyCode: 42, modifierFlag: nil),
         ShortcutKeyToken(id: "semicolon", label: "; Semicolon", symbol: ";", keyCode: 41, modifierFlag: nil),
         ShortcutKeyToken(id: "quote", label: "' Quote", symbol: "'", keyCode: 39, modifierFlag: nil),
         ShortcutKeyToken(id: "comma", label: ", Comma", symbol: ",", keyCode: 43, modifierFlag: nil),
         ShortcutKeyToken(id: "period", label: ". Period", symbol: ".", keyCode: 47, modifierFlag: nil),
-        ShortcutKeyToken(id: "slash", label: "/ Slash", symbol: "/", keyCode: 44, modifierFlag: nil)
+        ShortcutKeyToken(id: "slash", label: "/ Slash", symbol: "/", keyCode: 44, modifierFlag: nil),
+        ShortcutKeyToken(id: "grave", label: "` Grave", symbol: "`", keyCode: 50, modifierFlag: nil)
     ]
 
     public static var allOptions: [ShortcutKeyToken] {
@@ -203,9 +205,9 @@ public struct CustomShortcut: Codable, Equatable {
         self.displayString = displayString
     }
 
-    /// Builds a CustomShortcut from up to 3 sequentially chosen key tokens.
+    /// Builds a CustomShortcut from sequentially chosen key tokens (up to 4 modifiers + 1 main key).
     public static func from(tokens: [ShortcutKeyToken]) -> CustomShortcut? {
-        let active = tokens.prefix(3).filter { $0.id != ShortcutKeyToken.none.id }
+        let active = tokens.prefix(5).filter { $0.id != ShortcutKeyToken.none.id }
         guard !active.isEmpty else { return nil }
 
         var flags: CGEventFlags = []
@@ -221,22 +223,49 @@ public struct CustomShortcut: Codable, Equatable {
 
         guard let key = mainKey, let keyCode = key.keyCode else { return nil }
 
+        return CustomShortcut(
+            keyCode: keyCode,
+            modifiers: flags.rawValue,
+            displayString: formatDisplayString(flags: flags, keySymbol: key.symbol)
+        )
+    }
+
+    /// Builds a CustomShortcut directly from a single captured keystroke (up to 4 modifiers + 1 main key).
+    public static func from(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags, fallbackSymbol: String? = nil) -> CustomShortcut? {
+        var flags: CGEventFlags = []
+        if modifierFlags.contains(.control) { flags.insert(.maskControl) }
+        if modifierFlags.contains(.option) { flags.insert(.maskAlternate) }
+        if modifierFlags.contains(.shift) { flags.insert(.maskShift) }
+        if modifierFlags.contains(.command) { flags.insert(.maskCommand) }
+
+        let symbol: String
+        if let matched = ShortcutKeyToken.mainKeys.first(where: { $0.keyCode == keyCode }) {
+            symbol = matched.symbol
+        } else if let fallbackSymbol, !fallbackSymbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            symbol = fallbackSymbol.uppercased()
+        } else {
+            return nil
+        }
+
+        return CustomShortcut(
+            keyCode: keyCode,
+            modifiers: flags.rawValue,
+            displayString: formatDisplayString(flags: flags, keySymbol: symbol)
+        )
+    }
+
+    public static func formatDisplayString(flags: CGEventFlags, keySymbol: String) -> String {
         var parts: [String] = []
         if flags.contains(.maskControl) { parts.append("⌃") }
         if flags.contains(.maskAlternate) { parts.append("⌥") }
         if flags.contains(.maskShift) { parts.append("⇧") }
         if flags.contains(.maskCommand) { parts.append("⌘") }
-        parts.append(key.symbol)
-
-        return CustomShortcut(
-            keyCode: keyCode,
-            modifiers: flags.rawValue,
-            displayString: parts.joined()
-        )
+        parts.append(keySymbol)
+        return parts.joined()
     }
 
-    /// Converts a saved CustomShortcut back into up to 3 token IDs for the slot pickers.
-    public func toTokenIDs() -> [String] {
+    /// Converts a saved CustomShortcut back into token IDs for slot pickers.
+    public func toTokenIDs(maxSlots: Int = 3) -> [String] {
         var ids: [String] = []
         let flags = CGEventFlags(rawValue: modifiers)
         if flags.contains(.maskControl) { ids.append("ctrl") }
@@ -246,8 +275,8 @@ public struct CustomShortcut: Codable, Equatable {
         if let keyToken = ShortcutKeyToken.mainKeys.first(where: { $0.keyCode == keyCode }) {
             ids.append(keyToken.id)
         }
-        var padded = Array(ids.prefix(3))
-        while padded.count < 3 {
+        var padded = Array(ids.prefix(maxSlots))
+        while padded.count < maxSlots {
             padded.append(ShortcutKeyToken.none.id)
         }
         return padded
@@ -464,8 +493,69 @@ public enum BackdropStyle: String, CaseIterable, Identifiable {
     }
 }
 
+public struct SettingsSnapshot: Equatable {
+    public var selectedPresetRaw: String
+    public var isCustomPreset: Bool
+    public var leftEnabled: Bool
+    public var rightEnabled: Bool
+    public var topEnabled: Bool
+    public var bottomEnabled: Bool
+    public var swapSides: Bool
+    public var swapTopBottom: Bool
+    public var slideToSeek: Bool
+    public var seekSecondsPerSwipe: Double
+    public var swipeStrictnessRaw: String
+    public var cornersEnabled: Bool
+    public var cornerActions: [TrackpadCorner: CornerAction]
+    public var cornerShortcuts: [TrackpadCorner: CustomShortcut?]
+    public var cornerShortcutSlots: [TrackpadCorner: [String]]
+    public var cornerAppPaths: [TrackpadCorner: String?]
+    public var cornerURLs: [TrackpadCorner: String]
+}
+
+public enum SettingsTab: String, CaseIterable, Identifiable {
+    case general
+    case edges
+    case corners
+    case feedback
+    case updates
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .general: return "General"
+        case .edges: return "Edges & Palm"
+        case .corners: return "Corners"
+        case .feedback: return "HUD & Feel"
+        case .updates: return "Updates"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .general: return "gearshape"
+        case .edges: return "rectangle.inset.filled"
+        case .corners: return "viewfinder"
+        case .feedback: return "waveform"
+        case .updates: return "arrow.down.circle"
+        }
+    }
+}
+
 public final class AppSettings: ObservableObject {
     public static let shared = AppSettings()
+
+    public static var isMacOS27OrLater: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
+    }
+
+    /// System Settings pane label accurate to the running macOS release.
+    public static var accessibilityPaneTitle: String {
+        isMacOS27OrLater ? "Device Control and Data Access" : "Accessibility"
+    }
+
+    @Published public var lastPresetUndo: (snapshot: SettingsSnapshot, presetTitle: String)?
 
     // Master toggle
     @AppStorage("isEnabled") public var isEnabled = true
@@ -484,6 +574,7 @@ public final class AppSettings: ObservableObject {
     @AppStorage("modifierGuard") public var modifierGuardRaw = ModifierGuard.none.rawValue
     @AppStorage("swipeStrictness") public var swipeStrictnessRaw = SwipeStrictness.balanced.rawValue
     @AppStorage("selectedPreset") public var selectedPresetRaw = EdgePreset.bingeWatcher.rawValue
+    @AppStorage("isCustomPreset") public var isCustomPreset = false
 
     // While sliding
     @AppStorage("holdPointer") public var holdPointer = true
@@ -551,8 +642,115 @@ public final class AppSettings: ObservableObject {
         candidates.first { FileManager.default.fileExists(atPath: $0) }
     }
 
-    public func applyPreset(_ preset: EdgePreset) {
+    public func markCustomized() {
+        if !isCustomPreset {
+            isCustomPreset = true
+            objectWillChange.send()
+        }
+    }
+
+    public func captureSnapshot() -> SettingsSnapshot {
+        var actions: [TrackpadCorner: CornerAction] = [:]
+        var shortcuts: [TrackpadCorner: CustomShortcut?] = [:]
+        var slots: [TrackpadCorner: [String]] = [:]
+        var apps: [TrackpadCorner: String?] = [:]
+        var urls: [TrackpadCorner: String] = [:]
+        for c in TrackpadCorner.allCases {
+            actions[c] = action(for: c)
+            shortcuts[c] = customShortcut(for: c)
+            slots[c] = shortcutSlotIDs(for: c)
+            apps[c] = customAppPath(for: c)
+            urls[c] = customURL(for: c)
+        }
+        return SettingsSnapshot(
+            selectedPresetRaw: selectedPresetRaw,
+            isCustomPreset: isCustomPreset,
+            leftEnabled: leftEnabled,
+            rightEnabled: rightEnabled,
+            topEnabled: topEnabled,
+            bottomEnabled: bottomEnabled,
+            swapSides: swapSides,
+            swapTopBottom: swapTopBottom,
+            slideToSeek: slideToSeek,
+            seekSecondsPerSwipe: seekSecondsPerSwipe,
+            swipeStrictnessRaw: swipeStrictnessRaw,
+            cornersEnabled: cornersEnabled,
+            cornerActions: actions,
+            cornerShortcuts: shortcuts,
+            cornerShortcutSlots: slots,
+            cornerAppPaths: apps,
+            cornerURLs: urls
+        )
+    }
+
+    public func restoreSnapshot(_ snap: SettingsSnapshot) {
+        selectedPresetRaw = snap.selectedPresetRaw
+        isCustomPreset = snap.isCustomPreset
+        leftEnabled = snap.leftEnabled
+        rightEnabled = snap.rightEnabled
+        topEnabled = snap.topEnabled
+        bottomEnabled = snap.bottomEnabled
+        swapSides = snap.swapSides
+        swapTopBottom = snap.swapTopBottom
+        slideToSeek = snap.slideToSeek
+        seekSecondsPerSwipe = snap.seekSecondsPerSwipe
+        swipeStrictnessRaw = snap.swipeStrictnessRaw
+        cornersEnabled = snap.cornersEnabled
+        for c in TrackpadCorner.allCases {
+            setAction(snap.cornerActions[c] ?? .doNothing, for: c)
+            setCustomShortcut(snap.cornerShortcuts[c] ?? nil, for: c)
+            if let s = snap.cornerShortcutSlots[c] {
+                UserDefaults.standard.set(s, forKey: "cornerShortcutSlots_\(c.rawValue)")
+            }
+            setCustomAppPath(snap.cornerAppPaths[c] ?? nil, for: c)
+            setCustomURL(snap.cornerURLs[c] ?? "", for: c)
+        }
+        isCustomPreset = snap.isCustomPreset
+        objectWillChange.send()
+    }
+
+    public func undoLastPresetChange() {
+        guard let undo = lastPresetUndo else { return }
+        lastPresetUndo = nil
+        restoreSnapshot(undo.snapshot)
+    }
+
+    public func resetToDefaults() {
+        lastPresetUndo = nil
+        isEnabled = true
+        edgeWidthPercent = 6.0
+        sensitivity = 2.0
+        activeAreaRaw = ActiveArea.whole.rawValue
+        modifierGuardRaw = ModifierGuard.none.rawValue
+        holdPointer = true
+        fineControlEnabled = true
+        preciseSliding = false
+        hapticStrengthRaw = HapticStrength.strong.rawValue
+        tickSoundEnabled = true
+        palmRejectionEnabled = true
+        palmSizeThreshold = 1.6
+        mediaDoubleTapMiddle = true
+        hudStyleRaw = HUDStyle.native.rawValue
+        appearanceModeRaw = AppearanceMode.dark.rawValue
+        backdropStyleRaw = BackdropStyle.ribbons.rawValue
+        showMenuBarIcon = true
+        autoCheckUpdates = true
+        for c in TrackpadCorner.allCases {
+            setCustomShortcut(nil, for: c)
+            UserDefaults.standard.removeObject(forKey: "cornerShortcutSlots_\(c.rawValue)")
+            setCustomAppPath(nil, for: c)
+            setCustomURL("", for: c)
+        }
+        applyPreset(.bingeWatcher, recordUndo: false)
+    }
+
+    public func applyPreset(_ preset: EdgePreset, recordUndo: Bool = true) {
+        if recordUndo {
+            let previous = captureSnapshot()
+            lastPresetUndo = (snapshot: previous, presetTitle: preset.title)
+        }
         selectedPresetRaw = preset.rawValue
+        isCustomPreset = false
         leftEnabled = true
         rightEnabled = true
         topEnabled = true
@@ -605,6 +803,7 @@ public final class AppSettings: ObservableObject {
             setAction(.screenshotSelection, for: .bottomLeft)
             setAction(.playPause, for: .bottomRight)
         }
+        isCustomPreset = false
         objectWillChange.send()
     }
 
@@ -715,11 +914,25 @@ public final class AppSettings: ObservableObject {
 
     public static func normalizeURLString(_ raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.contains("://") || trimmed.hasPrefix("mailto:") || trimmed.hasPrefix("tel:") {
+        guard !trimmed.isEmpty, !trimmed.contains(where: { $0.isWhitespace }) else { return nil }
+        if trimmed.hasPrefix("mailto:") || trimmed.hasPrefix("tel:") {
             return URL(string: trimmed)
         }
-        return URL(string: "https://\(trimmed)")
+        if trimmed.contains("://") {
+            guard let url = URL(string: trimmed), let scheme = url.scheme, !scheme.isEmpty else { return nil }
+            if scheme == "http" || scheme == "https" {
+                guard let host = url.host, !host.isEmpty else { return nil }
+            }
+            return url
+        }
+        guard let url = URL(string: "https://\(trimmed)"), let host = url.host, host.contains(".") else {
+            return nil
+        }
+        return url
+    }
+
+    public static func isValidURLInput(_ raw: String) -> Bool {
+        normalizeURLString(raw) != nil
     }
 
     public func cornerDisplaySubtitle(for corner: TrackpadCorner) -> String {
@@ -761,6 +974,11 @@ public final class LiveState: ObservableObject {
     public static let shared = LiveState()
 
     @Published public var panelRoute: PanelRoute = .main
+    @Published public var settingsTab: SettingsTab = .general
+    @Published public var focusedCorner: TrackpadCorner?
+    @Published public var showPostUpdateAccessibilityBanner = false
+    @Published public var loginItemWarning: String?
+    @Published public var isRecordingShortcut = false
 
     @Published public var accessibilityGranted = false
     @Published public var volumeLevel: Double = 0.5

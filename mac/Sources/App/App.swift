@@ -13,7 +13,7 @@ enum MotionPadMain {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     private let settings = AppSettings.shared
     private let live = LiveState.shared
     private let cursorLocker = CursorLocker()
@@ -34,41 +34,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var controlWindow: NSWindow?
+    private var settingsWindow: NSWindow?
     private var accessibilityGuideWindow: NSWindow?
     private var setupGuideWindow: NSWindow?
-    private var settingsCancellable: AnyCancellable?
+    private var cancellables = Set<AnyCancellable>()
+    private var levelSyncTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
-        // Check Accessibility silently on launch (no abrupt system popup).
-        // Users see a friendly in-app explainer with an "Open System Settings" button.
         setupMainMenu()
         checkAccessibility(prompt: false)
         refreshLevels()
         setupStatusItem()
         startTrackpadTracking()
-
-        settingsCancellable = settings.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.syncStatusItemVisibility()
-            }
+        bindStateObservers()
+        applyWindowAppearances()
 
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.bridge?.restart()
+            self?.refreshTrackpads()
             self?.refreshLevels()
         }
 
-        // Reconcile Open at Login with SMAppService after updates/app moves.
         reconcileOpenAtLogin()
 
-        // First launch / fresh install: open the animated Setup Guide in foreground.
-        // Subsequent launches: open the app in the menu bar (not as a standalone window).
         if !settings.didCompleteOnboarding {
             DispatchQueue.main.async { [weak self] in
                 self?.showSetupGuide()
@@ -80,10 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let buildID = AppSettings.currentBuildID
                 if !AXIsProcessTrusted() && self.settings.lastSeenAccessibilityGuideBuild != buildID {
                     self.settings.lastSeenAccessibilityGuideBuild = buildID
-                    self.showAccessibilityGuide(isInitialSetup: false)
-                } else {
-                    self.openMenuBarPopover()
+                    self.live.showPostUpdateAccessibilityBanner = true
                 }
+                self.openMenuBarPopover()
             }
         }
 
@@ -100,6 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             } else {
                 showSetupGuide()
             }
+        } else if !settings.showMenuBarIcon {
+            showControlWindow()
         } else {
             openMenuBarPopover()
         }
@@ -107,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        stopLevelSyncTimer()
         cursorLocker.unlock()
         system.stopSeekHelper()
         bridge?.stop()
@@ -115,11 +110,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    // MARK: - Native macOS Application Menu
+
     private func setupMainMenu() {
         let mainMenu = NSMenu()
+
+        // 0. Application Menu ("Motion Pad")
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Motion Pad")
+        appMenu.addItem(withTitle: "About Motion Pad", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsMenuAction(_:)), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+
+        let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkUpdatesMenuAction(_:)), keyEquivalent: "")
+        updateItem.target = self
+        appMenu.addItem(updateItem)
+
+        appMenu.addItem(.separator())
+
+        let toggleEnabledItem = NSMenuItem(title: "Pause Motion Pad", action: #selector(toggleEnabledMenuAction(_:)), keyEquivalent: "p")
+        toggleEnabledItem.target = self
+        appMenu.addItem(toggleEnabledItem)
+
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Motion Pad", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Quit Motion Pad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        // 1. Edit Menu (required for Copy/Paste in URL field & Preset Undo fallback)
         let editMenuItem = NSMenuItem()
         let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let undoItem = NSMenuItem(title: "Undo Preset Change", action: #selector(undoPresetMenuAction(_:)), keyEquivalent: "z")
+        undoItem.target = self
+        editMenu.addItem(undoItem)
         editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
         editMenu.addItem(.separator())
         editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
@@ -128,10 +155,183 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
+
+        // 2. Window Menu
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(.separator())
+        let controlWinItem = NSMenuItem(title: "Show Control Window", action: #selector(openControlWindowMenuAction(_:)), keyEquivalent: "")
+        controlWinItem.target = self
+        windowMenu.addItem(controlWinItem)
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+
+        // 3. Help Menu
+        let helpMenuItem = NSMenuItem()
+        let helpMenu = NSMenu(title: "Help")
+        let setupGuideItem = NSMenuItem(title: "Interactive Setup Guide", action: #selector(openSetupGuideMenuAction(_:)), keyEquivalent: "")
+        setupGuideItem.target = self
+        helpMenu.addItem(setupGuideItem)
+
+        let accGuideItem = NSMenuItem(title: "\(AppSettings.accessibilityPaneTitle) Guide", action: #selector(openAccessibilityGuideMenuAction(_:)), keyEquivalent: "")
+        accGuideItem.target = self
+        helpMenu.addItem(accGuideItem)
+        helpMenuItem.submenu = helpMenu
+        mainMenu.addItem(helpMenuItem)
+
         NSApp.mainMenu = mainMenu
+        NSApp.windowsMenu = windowMenu
+        NSApp.helpMenu = helpMenu
     }
 
-    // MARK: - Reliable AppKit Menu Bar Icon + Popover
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if live.isRecordingShortcut {
+            return false
+        }
+        if menuItem.action == #selector(toggleEnabledMenuAction(_:)) {
+            menuItem.title = settings.isEnabled ? "Pause Motion Pad" : "Resume Motion Pad"
+            return true
+        }
+        if menuItem.action == #selector(undoPresetMenuAction(_:)) {
+            if let undo = settings.lastPresetUndo {
+                menuItem.title = "Undo Preset (\(undo.presetTitle))"
+                return true
+            }
+            return false
+        }
+        return true
+    }
+
+    @objc private func openSettingsMenuAction(_ sender: AnyObject?) {
+        showSettingsWindow()
+    }
+
+    @objc private func checkUpdatesMenuAction(_ sender: AnyObject?) {
+        showSettingsWindow(tab: .updates)
+        Task { await updater.checkForUpdates(silent: false) }
+    }
+
+    @objc private func toggleEnabledMenuAction(_ sender: AnyObject?) {
+        settings.isEnabled.toggle()
+        syncStatusItemAppearance()
+    }
+
+    @objc private func undoPresetMenuAction(_ sender: AnyObject?) {
+        settings.undoLastPresetChange()
+        system.performHaptic(settings.hapticStrength)
+    }
+
+    @objc private func openControlWindowMenuAction(_ sender: AnyObject?) {
+        showControlWindow()
+    }
+
+    @objc private func openSetupGuideMenuAction(_ sender: AnyObject?) {
+        showSetupGuide()
+    }
+
+    @objc private func openAccessibilityGuideMenuAction(_ sender: AnyObject?) {
+        showAccessibilityGuide(isInitialSetup: false)
+    }
+
+    @objc private func selectPresetMenuAction(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let preset = EdgePreset(rawValue: raw) else { return }
+        settings.applyPreset(preset)
+        system.performHaptic(settings.hapticStrength)
+    }
+
+    // MARK: - Observers & Live Sync
+
+    private func bindStateObservers() {
+        settings.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.syncStatusItemVisibility()
+                self?.syncStatusItemAppearance()
+                self?.applyWindowAppearances()
+            }
+            .store(in: &cancellables)
+
+        live.$connectedTrackpadCount
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.syncStatusItemAppearance()
+            }
+            .store(in: &cancellables)
+
+        updater.$status
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.syncStatusItemAppearance()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func applyWindowAppearances() {
+        let appearance: NSAppearance?
+        switch settings.appearanceMode {
+        case .dark:
+            appearance = NSAppearance(named: .darkAqua)
+        case .light:
+            appearance = NSAppearance(named: .aqua)
+        case .system:
+            appearance = nil
+        }
+
+        popover?.appearance = appearance
+        controlWindow?.appearance = appearance
+        settingsWindow?.appearance = appearance
+        setupGuideWindow?.appearance = appearance
+        accessibilityGuideWindow?.appearance = appearance
+
+        let isDark: Bool
+        switch settings.appearanceMode {
+        case .dark: isDark = true
+        case .light: isDark = false
+        case .system:
+            isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        }
+        let isWallpaper = settings.backdropStyle == .wallpaper
+        if isWallpaper {
+            controlWindow?.isOpaque = false
+            controlWindow?.backgroundColor = .clear
+            settingsWindow?.isOpaque = false
+            settingsWindow?.backgroundColor = .clear
+        } else {
+            let bg = isDark
+                ? NSColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1.0)
+                : NSColor(red: 0.95, green: 0.96, blue: 0.98, alpha: 1.0)
+            controlWindow?.isOpaque = true
+            controlWindow?.backgroundColor = bg
+            settingsWindow?.isOpaque = true
+            settingsWindow?.backgroundColor = isDark ? NSColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 1.0) : NSColor.windowBackgroundColor
+        }
+    }
+
+    private func startLevelSyncTimerIfNeeded() {
+        guard levelSyncTimer == nil else { return }
+        levelSyncTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let anyVisible = (self.popover?.isShown == true)
+                || (self.controlWindow?.isVisible == true)
+                || (self.settingsWindow?.isVisible == true)
+            if anyVisible {
+                self.refreshLevels()
+                self.checkAccessibility(prompt: false)
+            } else {
+                self.stopLevelSyncTimer()
+            }
+        }
+    }
+
+    private func stopLevelSyncTimer() {
+        levelSyncTimer?.invalidate()
+        levelSyncTimer = nil
+    }
+
+    // MARK: - AppKit Menu Bar Icon, Popover & Context Menu
 
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -149,12 +349,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 img = fallback
             }
             button.image = img
-            button.toolTip = "Motion Pad"
             button.target = self
-            button.action = #selector(togglePopover(_:))
+            button.action = #selector(handleStatusItemClick(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         item.isVisible = settings.showMenuBarIcon && settings.didCompleteOnboarding
         statusItem = item
+        syncStatusItemAppearance()
 
         let pop = NSPopover()
         pop.behavior = .transient
@@ -175,7 +376,119 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem?.isVisible = shouldShow
         if !shouldShow {
             popover?.performClose(nil)
+            // Never strand the user without any visible UI when hiding the menu bar icon.
+            if settings.didCompleteOnboarding {
+                let hasVisibleMainWindow = (controlWindow?.isVisible == true) || (settingsWindow?.isVisible == true)
+                if !hasVisibleMainWindow {
+                    showControlWindow()
+                }
+            }
         }
+    }
+
+    private func syncStatusItemAppearance() {
+        guard let button = statusItem?.button else { return }
+        let noTrackpad = live.connectedTrackpadCount == 0
+        button.appearsDisabled = !settings.isEnabled || noTrackpad
+
+        if noTrackpad {
+            button.toolTip = "Motion Pad — No Apple trackpad detected"
+        } else if !settings.isEnabled {
+            button.toolTip = "Motion Pad — Paused (Right-click to resume)"
+        } else if case .available(let version, _, _, _, _) = updater.status, updater.dismissedVersion != version {
+            button.toolTip = "Motion Pad — Update \(version) available"
+        } else {
+            button.toolTip = "Motion Pad — Active"
+        }
+    }
+
+    @objc private func handleStatusItemClick(_ sender: AnyObject?) {
+        guard settings.didCompleteOnboarding else {
+            showSetupGuide()
+            return
+        }
+        let event = NSApp.currentEvent
+        let isRightClick = event?.type == .rightMouseUp || (event?.modifierFlags.contains(.control) == true)
+        if isRightClick {
+            popover?.performClose(nil)
+            presentStatusContextMenu()
+        } else {
+            togglePopover(sender)
+        }
+    }
+
+    private func presentStatusContextMenu() {
+        guard let item = statusItem, let button = item.button else { return }
+        let menu = NSMenu()
+
+        let statusTitle: String
+        if live.connectedTrackpadCount == 0 {
+            statusTitle = "Motion Pad — No Trackpad Detected"
+        } else if settings.isEnabled {
+            statusTitle = settings.isCustomPreset ? "Motion Pad — Active (Custom)" : "Motion Pad — Active (\(settings.selectedPreset.title))"
+        } else {
+            statusTitle = "Motion Pad — Paused"
+        }
+        let headerItem = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
+        headerItem.isEnabled = false
+        menu.addItem(headerItem)
+        menu.addItem(.separator())
+
+        let toggleItem = NSMenuItem(
+            title: settings.isEnabled ? "Pause Motion Pad" : "Resume Motion Pad",
+            action: #selector(toggleEnabledMenuAction(_:)),
+            keyEquivalent: ""
+        )
+        toggleItem.target = self
+        menu.addItem(toggleItem)
+
+        let presetParent = NSMenuItem(title: "Preset", action: nil, keyEquivalent: "")
+        let presetMenu = NSMenu()
+        for preset in EdgePreset.allCases {
+            let pItem = NSMenuItem(title: preset.title, action: #selector(selectPresetMenuAction(_:)), keyEquivalent: "")
+            pItem.target = self
+            pItem.representedObject = preset.rawValue
+            pItem.state = (!settings.isCustomPreset && settings.selectedPreset == preset) ? .on : .off
+            presetMenu.addItem(pItem)
+        }
+        if settings.isCustomPreset {
+            presetMenu.addItem(.separator())
+            let customItem = NSMenuItem(title: "Custom", action: nil, keyEquivalent: "")
+            customItem.state = .on
+            customItem.isEnabled = false
+            presetMenu.addItem(customItem)
+        }
+        presetParent.submenu = presetMenu
+        menu.addItem(presetParent)
+
+        menu.addItem(.separator())
+
+        let controlItem = NSMenuItem(title: "Open Control Window", action: #selector(openControlWindowMenuAction(_:)), keyEquivalent: "")
+        controlItem.target = self
+        menu.addItem(controlItem)
+
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsMenuAction(_:)), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        let updateTitle: String
+        if case .available(let version, _, _, _, _) = updater.status {
+            updateTitle = "Update Available (\(version))…"
+        } else {
+            updateTitle = "Check for Updates…"
+        }
+        let updateItem = NSMenuItem(title: updateTitle, action: #selector(checkUpdatesMenuAction(_:)), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(updateItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(title: "Quit Motion Pad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quitItem)
+
+        item.menu = menu
+        button.performClick(nil)
+        item.menu = nil
     }
 
     private func openMenuBarPopover() {
@@ -196,8 +509,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             live.panelRoute = .main
             checkAccessibility(prompt: false)
             refreshLevels()
+            applyWindowAppearances()
+            if let vc = pop.contentViewController {
+                vc.view.layoutSubtreeIfNeeded()
+                let fit = vc.view.fittingSize
+                if fit.width >= 300 && fit.height >= 350 {
+                    pop.contentSize = fit
+                }
+            }
             pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             clampPopoverToScreen()
+            startLevelSyncTimerIfNeeded()
             DispatchQueue.main.async { [weak self] in
                 self?.clampPopoverToScreen()
             }
@@ -210,7 +532,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             showSetupGuide()
             return
         }
-        guard let pop = popover, let button = statusItem?.button else { return }
+        guard let pop = popover, statusItem?.button != nil else { return }
         if pop.isShown {
             pop.performClose(sender)
         } else {
@@ -253,6 +575,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if frame.height > visible.height - 24 {
             frame.size.height = visible.height - 24
         }
+        if frame.width > visible.width - 24 {
+            frame.size.width = visible.width - 24
+        }
         if frame.maxY > visible.maxY {
             frame.origin.y = visible.maxY - frame.height
         }
@@ -264,7 +589,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    // MARK: - Standard Draggable, Minimizable, Background-Capable Control Window
+    // MARK: - Windows: Control Window & Dedicated Resizable Settings Window
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if sender === setupGuideWindow {
@@ -276,8 +601,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         if sender === accessibilityGuideWindow && !settings.didCompleteOnboarding {
-            NSApp.terminate(nil)
-            return true
+            // Accessibility is optional — closing the guide enters the app cleanly instead of quitting.
+            completeOnboardingAndOpenInMenuBar()
+            return false
         }
         // Hide window instead of quitting so Motion Pad keeps running in background
         sender.orderOut(nil)
@@ -292,10 +618,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         popover?.performClose(nil)
         checkAccessibility(prompt: false)
         refreshLevels()
+        startLevelSyncTimerIfNeeded()
 
         if let window = controlWindow {
             window.level = .normal
             window.deminiaturize(nil)
+            applyWindowAppearances()
             clampWindowToScreen(window)
             window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)
@@ -304,17 +632,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 350, height: 590),
+            contentRect: NSRect(x: 0, y: 0, width: 356, height: 530),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "Motion Pad"
-        window.titleVisibility = .visible
+        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.level = .normal
         window.isOpaque = true
-        window.backgroundColor = NSColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1.0)
         window.hasShadow = true
         window.isMovable = true
         window.isMovableByWindowBackground = true
@@ -326,10 +653,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             hosting.sizingOptions = .preferredContentSize
         }
         window.contentViewController = hosting
+        hosting.view.layoutSubtreeIfNeeded()
+        let fit = hosting.view.fittingSize
+        if fit.width >= 300 && fit.height >= 400 {
+            window.setContentSize(fit)
+        } else {
+            window.setContentSize(NSSize(width: 348, height: 520))
+        }
+        window.minSize = NSSize(width: 348, height: 420)
         window.layoutIfNeeded()
         window.center()
-        clampWindowToScreen(window)
         controlWindow = window
+        applyWindowAppearances()
+        clampWindowToScreen(window)
+
+        window.orderFrontRegardless()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func showSettingsWindow(tab: SettingsTab? = nil, focusCorner: TrackpadCorner? = nil) {
+        guard settings.didCompleteOnboarding else {
+            showSetupGuide()
+            return
+        }
+        popover?.performClose(nil)
+        checkAccessibility(prompt: false)
+        refreshLevels()
+        startLevelSyncTimerIfNeeded()
+
+        if let tab {
+            live.settingsTab = tab
+        }
+        live.focusedCorner = focusCorner
+
+        if let window = settingsWindow {
+            window.level = .normal
+            window.deminiaturize(nil)
+            applyWindowAppearances()
+            clampWindowToScreen(window)
+            window.orderFrontRegardless()
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 980, height: 650),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Motion Pad Settings"
+        window.minSize = NSSize(width: 860, height: 590)
+        window.maxSize = NSSize(width: 1280, height: 880)
+        window.level = .normal
+        window.hasShadow = true
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+
+        let root = SettingsWindowView(
+            settings: settings,
+            live: live,
+            updater: updater,
+            onRefreshPermissions: { [weak self] in self?.openAccessibilitySettings() },
+            onOpenLoginSettings: { [weak self] in self?.setOpenAtLogin($0) },
+            onShowAccessibilityGuide: { [weak self] in self?.showAccessibilityGuide(isInitialSetup: false) },
+            onShowSetupGuide: { [weak self] in self?.showSetupGuide() },
+            onRefreshTrackpads: { [weak self] in self?.refreshTrackpads() }
+        )
+        let hosting = NSHostingController(rootView: root)
+        if #available(macOS 13.0, *) {
+            hosting.sizingOptions = []
+        }
+        window.contentViewController = hosting
+        window.setContentSize(NSSize(width: 980, height: 650))
+        window.center()
+        settingsWindow = window
+        applyWindowAppearances()
+        clampWindowToScreen(window)
 
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
@@ -345,26 +747,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onRefreshPermissions: { [weak self] in self?.openAccessibilitySettings() },
             onRefreshLevels: { [weak self] in self?.refreshLevels() },
             onOpenLoginSettings: { [weak self] in self?.setOpenAtLogin($0) },
-            onShowAccessibilityGuide: { [weak self] in self?.showAccessibilityGuide() },
-            onShowSetupGuide: { [weak self] in self?.showSetupGuide() }
+            onShowAccessibilityGuide: { [weak self] in self?.showAccessibilityGuide(isInitialSetup: false) },
+            onShowSetupGuide: { [weak self] in self?.showSetupGuide() },
+            onOpenSettingsWindow: { [weak self] tab, corner in
+                self?.showSettingsWindow(tab: tab, focusCorner: corner)
+            },
+            onOpenControlWindow: { [weak self] in self?.showControlWindow() },
+            onRefreshTrackpads: { [weak self] in self?.refreshTrackpads() }
         )
         .preferredColorScheme(settings.appearanceMode.colorScheme)
     }
 
     func showSetupGuide() {
         popover?.performClose(nil)
-        let size = NSSize(width: 600, height: 528)
+        let size = NSSize(width: 600, height: 536)
         let view = SetupGuideView(settings: settings, live: live, hud: hud) { [weak self] in
             guard let self else { return }
             self.live.trackGuideFingers = false
             self.live.guideFingerActive = false
             self.setupGuideWindow?.orderOut(nil)
-            if !AXIsProcessTrusted() {
+            if !AXIsProcessTrusted() && !self.settings.didCompleteOnboarding {
                 self.showAccessibilityGuide(isInitialSetup: true)
             } else {
                 self.completeOnboardingAndOpenInMenuBar()
             }
         }
+        .preferredColorScheme(settings.appearanceMode.colorScheme)
+
         let hosting = NSHostingController(rootView: view)
         if #available(macOS 13.0, *) {
             hosting.sizingOptions = []
@@ -373,10 +782,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         live.trackGuideFingers = true
 
         if let win = setupGuideWindow {
-            // Always replace root view so Replay starts fresh from Step 1
             win.delegate = self
             win.contentViewController = hosting
             win.setContentSize(size)
+            applyWindowAppearances()
             win.orderFrontRegardless()
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -398,11 +807,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         win.minSize = size
         win.maxSize = size
         win.level = .normal
-        win.backgroundColor = NSColor(red: 0.08, green: 0.09, blue: 0.12, alpha: 1.0)
         win.contentViewController = hosting
         win.setContentSize(size)
         win.center()
         setupGuideWindow = win
+        applyWindowAppearances()
         win.orderFrontRegardless()
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -423,7 +832,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func showAccessibilityGuide(isInitialSetup: Bool = false) {
         popover?.performClose(nil)
-        let size = NSSize(width: 660, height: 556)
+        let size = NSSize(width: 660, height: 560)
         let view = AccessibilityGuideView(
             isInitialSetup: isInitialSetup,
             onOpenSettings: { [weak self] in
@@ -440,6 +849,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         )
+        .preferredColorScheme(settings.appearanceMode.colorScheme)
+
         let hosting = NSHostingController(rootView: view)
         if #available(macOS 13.0, *) {
             hosting.sizingOptions = []
@@ -452,6 +863,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             win.maxSize = size
             win.contentViewController = hosting
             win.setContentSize(size)
+            applyWindowAppearances()
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -463,7 +875,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        win.title = "Device Control Access Guide"
+        win.title = "\(AppSettings.accessibilityPaneTitle) Guide"
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.isMovableByWindowBackground = true
@@ -472,11 +884,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         win.minSize = size
         win.maxSize = size
         win.level = .normal
-        win.backgroundColor = NSColor(red: 0.09, green: 0.10, blue: 0.13, alpha: 1.0)
         win.contentViewController = hosting
         win.setContentSize(size)
         win.center()
         accessibilityGuideWindow = win
+        applyWindowAppearances()
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -493,6 +905,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         DispatchQueue.main.async {
             self.live.accessibilityGranted = trusted
+            if trusted {
+                self.live.showPostUpdateAccessibilityBanner = false
+            }
         }
     }
 
@@ -522,6 +937,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    func refreshTrackpads() {
+        let count = bridge?.restart() ?? 0
+        DispatchQueue.main.async {
+            self.live.connectedTrackpadCount = count
+        }
+    }
+
     private func reconcileOpenAtLogin() {
         guard settings.openAtLogin else { return }
         if !LoginItemHelper.isEnabled {
@@ -534,6 +956,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !ok {
             DispatchQueue.main.async {
                 self.settings.openAtLogin = LoginItemHelper.isEnabled
+                self.live.loginItemWarning = "macOS blocked login item registration. Enable Motion Pad in System Settings → General → Login Items."
+            }
+        } else {
+            DispatchQueue.main.async {
+                self.live.loginItemWarning = nil
             }
         }
     }

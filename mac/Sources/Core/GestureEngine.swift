@@ -49,7 +49,9 @@ public final class GestureEngine {
     private static let tapMoveTolerance: Float = 0.06
     private static let mediaSwipeThreshold: Float = 0.14
     public static let angleCheckDeadzone: Float = 0.008
-    private static let minTickInterval: TimeInterval = 0.032
+    /// Unified cooldown across all 4 edges (left, right, top, bottom) so the Force Touch
+    /// Taptic Engine fully rebounds between ticks — preventing dampened/weak clicks on side edges.
+    public static let tickInterval: TimeInterval = 0.07
 
     public enum SlideGateResult: Equatable {
         case pending
@@ -154,8 +156,9 @@ public final class GestureEngine {
         shiftHeld: Bool,
         optionHeld: Bool
     ) -> Float {
-        if preciseSliding { return 0.5 }
+        // Fine control (⇧⌥) always offers the finest quarter-step resolution, even when Precise sliding (0.5×) is active.
         if fineControlEnabled && shiftHeld && optionHeld { return 0.25 }
+        if preciseSliding { return 0.5 }
         return 1.0
     }
 
@@ -417,7 +420,8 @@ public final class GestureEngine {
         let elapsed = now - touchStartTime
 
         if !engagedSlide && moved <= Self.tapMoveTolerance && elapsed < 0.30 {
-            if settings.cornersEnabled, let corner = Self.classifyCorner(x: startX, y: startY) {
+            let guardPassed = Self.passesModifierGuard(settings.modifierGuard, flags: NSEvent.modifierFlags)
+            if guardPassed, settings.cornersEnabled, let corner = Self.classifyCorner(x: startX, y: startY) {
                 if let prev = lastCornerTap, prev.corner == corner, now - prev.time <= Self.doubleTapInterval {
                     lastCornerTap = nil
                     let action = settings.action(for: corner)
@@ -435,7 +439,7 @@ public final class GestureEngine {
                 } else {
                     lastCornerTap = (corner, now)
                 }
-            } else if activeEdge == (settings.swapTopBottom ? .top : .bottom),
+            } else if guardPassed, activeEdge == (settings.swapTopBottom ? .top : .bottom),
                       (settings.swapTopBottom ? settings.topEnabled : settings.bottomEnabled) {
                 handleMediaStripTap(x: startX, now: now, edge: settings.swapTopBottom ? .top : .bottom)
             }
@@ -469,7 +473,7 @@ public final class GestureEngine {
             system.seekMedia(deltaSeconds: deltaSeconds)
 
             let now = ProcessInfo.processInfo.systemUptime
-            if now - lastTickTime >= 0.07 {
+            if now - lastTickTime >= Self.tickInterval {
                 lastTickTime = now
                 fireFeedbackTick()
                 let snap = system.latestNowPlaying
@@ -635,7 +639,7 @@ public final class GestureEngine {
         guard abs(deltaAccumulator) >= t else { return }
 
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastTickTime >= Self.minTickInterval else {
+        guard now - lastTickTime >= Self.tickInterval else {
             // Clamp excess delta so ticks don't queue up and burst after cooldown
             deltaAccumulator = max(-t, min(t, deltaAccumulator))
             return
@@ -726,7 +730,9 @@ public final class GestureEngine {
             notifyHUD(edge: nil, label: "Appearance", value: 1.0, symbol: "circle.lefthalf.filled", kind: .media, actionText: "Toggled")
 
         case .lockScreen:
-            notifyHUD(edge: nil, label: "Screen", value: 1.0, symbol: "lock.fill", kind: .media, actionText: "Locked")
+            DispatchQueue.main.async {
+                self.live.activeStatusText = "Screen locked"
+            }
 
         case .playPause:
             triggerPlayPauseHUD(edge: nil, performToggle: false)

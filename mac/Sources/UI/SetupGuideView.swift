@@ -51,6 +51,8 @@ struct SetupGuideView: View {
     @ObservedObject var live: LiveState
     let hud: EdgeHUDController
     @StateObject private var model: SetupGuideModel
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onFinish: () -> Void
 
     init(settings: AppSettings, live: LiveState, hud: EdgeHUDController, onFinish: @escaping () -> Void) {
@@ -108,12 +110,12 @@ struct SetupGuideView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.stepIndex == SetupGuideModel.presetStep ? "Choose Your Preset" : "Motion Pad Guide")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     Text(model.stepIndex == SetupGuideModel.presetStep
                          ? "Pick a layout — every edge, app, and URL can be customized later in Settings."
                          : "Step \(min(model.stepIndex + 1, 6)) of 6")
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.white.opacity(0.68))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer()
@@ -146,19 +148,26 @@ struct SetupGuideView: View {
             .frame(width: 560, height: 326)
             .clipped()
 
-            // Progress dots
+            // Progress dots (keyboard & VoiceOver accessible)
             HStack(spacing: 6) {
                 Spacer()
                 ForEach(0..<SetupGuideModel.totalSteps, id: \.self) { i in
-                    Capsule()
-                        .fill(i == model.stepIndex ? MotionPadTheme.accent : Color.white.opacity(0.24))
-                        .frame(width: i == model.stepIndex ? 22 : 7, height: 7)
-                        .onTapGesture { model.select(i) }
+                    Button {
+                        model.select(i)
+                    } label: {
+                        Capsule()
+                            .fill(i == model.stepIndex ? MotionPadTheme.accent : (scheme == .dark ? Color.white.opacity(0.24) : Color.black.opacity(0.18)))
+                            .frame(width: i == model.stepIndex ? 22 : 7, height: 7)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Step \(i + 1) of \(SetupGuideModel.totalSteps)")
+                    .accessibilityAddTraits(i == model.stepIndex ? .isSelected : [])
                 }
                 Spacer()
             }
 
-            Divider().overlay(Color.white.opacity(0.10))
+            Divider().opacity(0.25)
 
             // Footer
             HStack {
@@ -166,37 +175,41 @@ struct SetupGuideView: View {
                     Button("Skip to Presets") { model.skipToPresets() }
                         .buttonStyle(.plain)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
+                        .foregroundStyle(.secondary)
                 } else {
                     Button("Back") { model.prev() }
                         .buttonStyle(.plain)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
+                        .foregroundStyle(.secondary)
+                        .keyboardShortcut(.leftArrow, modifiers: [])
                 }
                 Spacer()
                 if model.stepIndex > 0 && model.stepIndex < SetupGuideModel.presetStep {
                     Button("Back") { model.prev() }
                         .controlSize(.regular)
+                        .keyboardShortcut(.leftArrow, modifiers: [])
                 }
                 if model.stepIndex < SetupGuideModel.presetStep {
                     Button(model.stepIndex == SetupGuideModel.presetStep - 1 ? "Choose Preset" : "Next") { model.next() }
                         .buttonStyle(.borderedProminent)
                         .tint(MotionPadTheme.accent)
                         .controlSize(.regular)
+                        .keyboardShortcut(.rightArrow, modifiers: [])
                 } else {
                     Button("Apply & Start") {
-                        settings.applyPreset(model.selectedPreset)
+                        settings.applyPreset(model.selectedPreset, recordUndo: false)
                         onFinish()
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(model.selectedPreset.accentColor)
                     .controlSize(.regular)
+                    .keyboardShortcut(.defaultAction)
                 }
             }
         }
         .padding(20)
-        .frame(width: 600, height: 528, alignment: .top)
-        .background(Color(red: 0.08, green: 0.09, blue: 0.12))
+        .frame(width: 600, height: 536, alignment: .top)
+        .background(scheme == .dark ? Color(red: 0.08, green: 0.09, blue: 0.12) : MotionPadTheme.lightCanvas)
     }
 
     // MARK: - Calm Dark-Glass Trackpad Surface
@@ -284,8 +297,8 @@ struct SetupGuideView: View {
                     }
                 }
 
-                // Single-direction ease orb until user drags
-                if !interacted {
+                // Single-direction ease orb until user drags (static indicator under Reduce Motion)
+                if !interacted && !reduceMotion {
                     TimelineView(.animation) { timeline in
                         let t = timeline.date.timeIntervalSinceReferenceDate
                         let cycle = (t.truncatingRemainder(dividingBy: 2.1)) / 2.1
@@ -299,6 +312,14 @@ struct SetupGuideView: View {
                                 y: isSeek ? (-padH / 2 + 22) : (78 - eased * 156)
                             )
                     }
+                } else if !interacted && reduceMotion {
+                    Image(systemName: isSeek ? "arrow.left.and.right" : "arrow.up.and.down")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .offset(
+                            x: isSeek ? 0 : (isBrightness ? (-padW / 2 + 24) : (padW / 2 - 24)),
+                            y: isSeek ? (-padH / 2 + 24) : 0
+                        )
                 }
 
                 // Live user touch circle (real physical trackpad finger OR mouse drag)
@@ -481,7 +502,7 @@ struct SetupGuideView: View {
                                 )
                                 .overlay(
                                     Group {
-                                        if !model.cornerActivated {
+                                        if !model.cornerActivated && !reduceMotion {
                                             TimelineView(.animation) { timeline in
                                                 let p = CGFloat((timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.5)) / 1.5)
                                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -526,9 +547,9 @@ struct SetupGuideView: View {
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .onChange(of: live.guideFingerActive) { active in
                 guard active else { return }
-                let inTR = live.guideFingerX >= 0.78 && live.guideFingerY >= 0.75
+                let inTR = GestureEngine.classifyCorner(x: live.guideFingerX, y: live.guideFingerY) == .topRight
                 let now = ProcessInfo.processInfo.systemUptime
-                if inTR && now - model.lastCornerTap <= 0.45 {
+                if inTR && now - model.lastCornerTap <= 0.40 {
                     model.lastCornerTap = 0
                     model.cornerActivated = true
                     model.cornerTapHint = "Activated"
@@ -624,7 +645,7 @@ struct SetupGuideView: View {
 
             Text(Self.descriptions[4])
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.65))
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 460)
                 .lineLimit(2)
@@ -663,7 +684,7 @@ struct SetupGuideView: View {
 
             Text(Self.descriptions[5])
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.65))
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 460)
                 .lineLimit(2)
@@ -692,10 +713,10 @@ struct SetupGuideView: View {
                             Text(preset.title)
                                 .font(.system(size: 11.5, weight: .semibold))
                         }
-                        .foregroundStyle(on ? Color.white : Color.white.opacity(0.70))
+                        .foregroundStyle(on ? Color.white : (scheme == .dark ? Color.white.opacity(0.75) : Color.primary))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(on ? preset.accentColor : Color.white.opacity(0.08)))
+                        .background(Capsule().fill(on ? preset.accentColor : (scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07))))
                     }
                     .buttonStyle(.plain)
                 }
@@ -743,8 +764,8 @@ struct SetupGuideView: View {
             .frame(width: 460, height: 244)
 
             Text(p.detail)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.white.opacity(0.62))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .frame(maxWidth: 480)
@@ -812,9 +833,17 @@ struct SetupGuideView: View {
             cornerChip(icon: "playpause.fill", label: "Play")
 
         case (.productive, true, true):
-            appChip(path: "/Applications/Microsoft Word.app", fallbackLetter: "W", color: Color(red: 0.17, green: 0.34, blue: 0.60), label: "Word")
+            productiveAppChip(
+                candidates: ["/Applications/Microsoft Word.app", "/Applications/Pages.app"],
+                fallbackLetter: "W",
+                color: Color(red: 0.17, green: 0.34, blue: 0.60)
+            )
         case (.productive, true, false):
-            appChip(path: "/Applications/Microsoft Excel.app", fallbackLetter: "X", color: Color(red: 0.13, green: 0.45, blue: 0.27), label: "Excel")
+            productiveAppChip(
+                candidates: ["/Applications/Microsoft Excel.app", "/Applications/Numbers.app"],
+                fallbackLetter: "X",
+                color: Color(red: 0.13, green: 0.45, blue: 0.27)
+            )
         case (.productive, false, true):
             cornerChip(icon: "lock.fill", label: "Lock")
         case (.productive, false, false):
@@ -869,16 +898,18 @@ struct SetupGuideView: View {
     }
 
     @ViewBuilder
-    private func appChip(path: String, fallbackLetter: String, color: Color, label: String) -> some View {
-        if FileManager.default.fileExists(atPath: path) {
+    private func productiveAppChip(candidates: [String], fallbackLetter: String, color: Color) -> some View {
+        if let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) {
+            let name = URL(fileURLWithPath: found).deletingPathExtension().lastPathComponent
+                .replacingOccurrences(of: "Microsoft ", with: "")
             VStack(spacing: 2) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+                Image(nsImage: NSWorkspace.shared.icon(forFile: found))
                     .resizable()
                     .frame(width: 26, height: 26)
-                Text(label).font(.system(size: 8.5, weight: .medium)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                Text(name).font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.80)).lineLimit(1)
             }
         } else {
-            letterChip(letter: fallbackLetter, color: color, label: label)
+            cornerChip(icon: "app.dashed", label: "Your App")
         }
     }
 
@@ -886,10 +917,10 @@ struct SetupGuideView: View {
         VStack(spacing: 3) {
             Text(title)
                 .font(.system(size: 13.5, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             Text(desc)
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.68))
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 480)
                 .lineLimit(2)

@@ -242,7 +242,7 @@ public final class EdgeHUDController {
         p.hasShadow = false // SwiftUI draws the crisp shadow so it warps smoothly with the genie effect
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        p.contentView = NSHostingView(rootView: EdgeHUDView(model: model, inset: Self.panelInset))
+        p.contentView = NSHostingView(rootView: EdgeHUDView(model: model, settings: AppSettings.shared, inset: Self.panelInset))
         panel = p
         return p
     }
@@ -281,8 +281,10 @@ private struct HUDVisualEffectBackground: NSViewRepresentable {
 
 private struct EdgeHUDView: View {
     @ObservedObject var model: HUDModel
+    @ObservedObject var settings: AppSettings
     let inset: CGFloat
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var cornerRadius: CGFloat {
         (model.isSlider || model.isMediaThumbnailCard || model.isSeekThumbnailCard) ? 20 : 30
@@ -357,9 +359,10 @@ private struct EdgeHUDView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .shadow(color: .black.opacity(scheme == .dark ? 0.42 : 0.18), radius: 14, y: 6)
-        .modifier(GenieWarpEffect(progress: model.genieProgress))
+        .modifier(GenieWarpEffect(progress: reduceMotion ? 1.0 : model.genieProgress))
         .opacity(Double(min(1.0, model.genieProgress * 1.45)))
         .padding(inset)
+        .preferredColorScheme(settings.appearanceMode.colorScheme)
     }
 
     @ViewBuilder

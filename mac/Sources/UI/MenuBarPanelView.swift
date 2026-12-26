@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MenuBarPanelView: View {
     @ObservedObject var settings: AppSettings
@@ -12,47 +13,35 @@ struct MenuBarPanelView: View {
     var onOpenLoginSettings: (Bool) -> Void
     var onShowAccessibilityGuide: () -> Void = {}
     var onShowSetupGuide: () -> Void = {}
+    var onOpenSettingsWindow: (SettingsTab?, TrackpadCorner?) -> Void = { _, _ in }
+    var onOpenControlWindow: () -> Void = {}
+    var onRefreshTrackpads: () -> Void = {}
 
     var body: some View {
-        ZStack {
-            if settings.backdropStyle == .ribbons {
-                RibbonsBackdrop()
-            } else {
-                WallpaperBackdrop()
-            }
-
-            Group {
-                switch live.panelRoute {
-                case .main:
-                    mainContent
-                case .settings:
-                    SettingsView(
-                        settings: settings,
-                        live: live,
-                        updater: updater,
-                        onBack: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .main } },
-                        onOpenCorners: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .corners } },
-                        onRefreshPermissions: onRefreshPermissions,
-                        onOpenLoginSettings: onOpenLoginSettings,
-                        onShowAccessibilityGuide: onShowAccessibilityGuide,
-                        onShowSetupGuide: onShowSetupGuide
-                    )
-                case .corners:
-                    CornerPickerView(
-                        settings: settings,
-                        onBack: { withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .settings } }
-                    )
-                }
-            }
+        let maxH = max(460, min(680, (NSScreen.main?.visibleFrame.height ?? 800) - 32))
+        let paddedContent = mainContent
             .padding(.horizontal, 14)
             .padding(.bottom, 14)
-            .padding(.top, isWindow ? 32 : 14)
+            .padding(.top, isWindow ? 30 : 14)
+            .frame(width: 348)
+
+        ViewThatFits(in: .vertical) {
+            paddedContent
+            ScrollView(.vertical, showsIndicators: true) {
+                paddedContent
+            }
+            .frame(width: 348, height: maxH)
         }
-        .frame(width: 344)
-        .frame(
-            minHeight: live.panelRoute == .settings ? 590 : 480,
-            maxHeight: max(480, min(660, (NSScreen.main?.visibleFrame.height ?? 800) - 32)),
-            alignment: .top
+        .frame(width: 348)
+        .frame(maxHeight: maxH)
+        .background(
+            Group {
+                if settings.backdropStyle == .ribbons {
+                    RibbonsBackdrop(isPopover: !isWindow)
+                } else {
+                    WallpaperBackdrop(material: isWindow ? .hudWindow : .popover)
+                }
+            }
         )
         .onAppear {
             onRefreshLevels()
@@ -60,15 +49,77 @@ struct MenuBarPanelView: View {
     }
 
     private var mainContent: some View {
-        VStack(spacing: 11) {
+        VStack(spacing: 10) {
             header
             updateNotificationBanner
-            if !live.accessibilityGranted && !settings.didSeePermissionIntro {
+            if live.connectedTrackpadCount == 0 {
+                noTrackpadBanner
+            }
+            if !live.accessibilityGranted && (!settings.didSeePermissionIntro || live.showPostUpdateAccessibilityBanner) {
                 permissionIntroCard
             }
+            if let undo = settings.lastPresetUndo {
+                presetUndoBanner(presetTitle: undo.presetTitle)
+            }
+
             Group {
-                InteractiveTrackpadMap(settings: settings, live: live, showEdgeGlow: false)
-                presetTileGrid
+                InteractiveTrackpadMap(
+                    settings: settings,
+                    live: live,
+                    showEdgeGlow: false,
+                    showPalmCircle: false,
+                    onSelectCorner: { corner in
+                        onOpenSettingsWindow(.corners, corner)
+                    },
+                    onOpenEdgeSettings: { _ in
+                        onOpenSettingsWindow(.edges, nil)
+                    },
+                    onAdjustVolume: { newVal in
+                        SystemController.shared.setVolume(newVal)
+                        live.volumeLevel = newVal
+                        live.isMuted = newVal <= 0.001
+                    },
+                    onAdjustBrightness: { newVal in
+                        let delta = newVal - live.brightnessLevel
+                        live.brightnessLevel = SystemController.shared.adjustBrightness(by: delta, postMediaKey: false)
+                    },
+                    onAdjustKeyLight: { newVal in
+                        let current = SystemController.shared.readKeyLight() ?? live.keyLightLevel
+                        let delta = newVal - current
+                        live.keyLightLevel = SystemController.shared.adjustKeyLight(by: delta, postMediaKey: false)
+                    },
+                    onMediaPrev: { SystemController.shared.skipTrack(forward: false) },
+                    onMediaPlayPause: { SystemController.shared.playPause() },
+                    onMediaNext: { SystemController.shared.skipTrack(forward: true) },
+                    onDropCornerItem: { corner, provider in
+                        handleDrop(provider: provider, onto: corner)
+                    }
+                )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Presets")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        if settings.isCustomPreset {
+                            Text("Custom")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(MotionPadTheme.accent)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(MotionPadTheme.accent.opacity(0.14)))
+                        }
+                        Spacer()
+                        Button("Corners…") {
+                            onOpenSettingsWindow(.corners, nil)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(MotionPadTheme.accent)
+                    }
+                    presetTileGrid
+                }
+
                 VStack(spacing: 8) {
                     CapsuleSlider(
                         icon: "waveform.path.ecg",
@@ -77,20 +128,123 @@ struct MenuBarPanelView: View {
                         value: $settings.sensitivity,
                         range: 0.5...4.0
                     )
-                    CapsuleSlider(
-                        icon: "arrow.left.and.right",
-                        title: "Seek range",
-                        valueText: "\(Int(round(settings.seekSecondsPerSwipe)))s",
-                        value: $settings.seekSecondsPerSwipe,
-                        range: 20...1000
-                    )
+                    let mediaEdgeEnabled = settings.swapTopBottom ? settings.topEnabled : settings.bottomEnabled
+                    if settings.slideToSeek && mediaEdgeEnabled {
+                        CapsuleSlider(
+                            icon: "arrow.left.and.right",
+                            title: "Seek range",
+                            valueText: "\(Int(round(settings.seekSecondsPerSwipe)))s",
+                            value: $settings.seekSecondsPerSwipe,
+                            range: 20...1000
+                        )
+                    }
                 }
             }
-            .opacity(settings.isEnabled ? 1.0 : 0.42)
+            .opacity(settings.isEnabled ? 1.0 : 0.45)
             .allowsHitTesting(settings.isEnabled)
-            .animation(.easeInOut(duration: 0.18), value: settings.isEnabled)
+            .animation(.easeInOut(duration: 0.16), value: settings.isEnabled)
+
             footer
         }
+    }
+
+    private func handleDrop(provider: NSItemProvider, onto corner: TrackpadCorner) {
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                let url: URL?
+                if let data = item as? Data {
+                    url = URL(dataRepresentation: data, relativeTo: nil)
+                } else {
+                    url = item as? URL
+                }
+                guard let url else { return }
+                DispatchQueue.main.async {
+                    if url.pathExtension.lowercased() == "app" {
+                        settings.setAction(.openApp, for: corner)
+                        settings.setCustomAppPath(url.path, for: corner)
+                        settings.markCustomized()
+                    } else {
+                        settings.setAction(.openURL, for: corner)
+                        settings.setCustomURL(url.absoluteString, for: corner)
+                        settings.markCustomized()
+                    }
+                }
+            }
+        } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+            provider.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { item, _ in
+                let url: URL?
+                if let data = item as? Data {
+                    url = URL(dataRepresentation: data, relativeTo: nil)
+                } else {
+                    url = item as? URL
+                }
+                guard let url else { return }
+                DispatchQueue.main.async {
+                    settings.setAction(.openURL, for: corner)
+                    settings.setCustomURL(url.absoluteString, for: corner)
+                    settings.markCustomized()
+                }
+            }
+        }
+    }
+
+    private var noTrackpadBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "rectangle.slash")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("No Apple Trackpad Detected")
+                    .font(.system(size: 11.5, weight: .semibold))
+                Text("Connect a Magic Trackpad or use a MacBook trackpad.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button("Refresh") {
+                onRefreshTrackpads()
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .glassCard(cornerRadius: 12)
+    }
+
+    private func presetUndoBanner(presetTitle: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(MotionPadTheme.accent)
+            Text("Applied \(presetTitle)")
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+            Spacer()
+            Button("Undo") {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    settings.undoLastPresetChange()
+                }
+                SystemController.shared.performHaptic(settings.hapticStrength)
+            }
+            .controlSize(.small)
+            .keyboardShortcut("z", modifiers: .command)
+
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) {
+                    settings.lastPresetUndo = nil
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss undo notification")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .glassCard(cornerRadius: 12)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     @ViewBuilder
@@ -105,8 +259,8 @@ struct MenuBarPanelView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Update Available (\(version))")
                             .font(.system(size: 11.5, weight: .semibold))
-                        Text("Tap Update to install & relaunch.")
-                            .font(.system(size: 9.5))
+                        Text("Click Update to install & relaunch.")
+                            .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
@@ -116,7 +270,7 @@ struct MenuBarPanelView: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     Button("Update") {
                         Task {
@@ -144,6 +298,7 @@ struct MenuBarPanelView: View {
                     ProgressView().controlSize(.mini)
                     Text("Downloading \(version)… \(Int(progress * 100))%")
                         .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
                     Spacer()
                 }
                 ProgressView(value: progress, total: 1.0)
@@ -181,27 +336,39 @@ struct MenuBarPanelView: View {
     }
 
     private var permissionIntroCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let isPostUpdate = live.showPostUpdateAccessibilityBanner
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "hand.raised.shield.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(MotionPadTheme.accent)
-                Text("Optional Accessibility Access")
+                Text(isPostUpdate ? "Re-enable \(AppSettings.accessibilityPaneTitle)" : "Optional \(AppSettings.accessibilityPaneTitle)")
                     .font(.system(size: 11.5, weight: .semibold))
                 Spacer()
             }
-            Text("Volume & brightness work already. Enable Accessibility to freeze the cursor, post media keys, and show the native macOS HUD.")
-                .font(.system(size: 10))
+            Text(isPostUpdate
+                 ? "macOS may reset access after updates. Grant for pointer freeze, shortcuts & native HUD."
+                 : "Volume & brightness work now. Grant for pointer freeze, shortcuts & native HUD.")
+                .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button("Open Settings") {
+                Button("Grant Access") {
                     settings.didSeePermissionIntro = true
+                    live.showPostUpdateAccessibilityBanner = false
                     onRefreshPermissions()
+                }
+                .controlSize(.small)
+                Button("Guide") {
+                    settings.didSeePermissionIntro = true
+                    live.showPostUpdateAccessibilityBanner = false
+                    onShowAccessibilityGuide()
                 }
                 .controlSize(.small)
                 Button("Later") {
                     withAnimation(.easeOut(duration: 0.15)) {
                         settings.didSeePermissionIntro = true
+                        live.showPostUpdateAccessibilityBanner = false
                     }
                 }
                 .buttonStyle(.plain)
@@ -215,139 +382,41 @@ struct MenuBarPanelView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "rectangle.inset.filled")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(settings.isEnabled ? MotionPadTheme.accent : .secondary)
+            MotionPadAppIconView(size: 22)
+                .opacity(settings.isEnabled ? 1.0 : 0.55)
             Text("Motion Pad")
                 .font(.system(size: 15, weight: .bold))
             Spacer()
 
             HStack(spacing: 5) {
                 Circle()
-                    .fill(settings.isEnabled ? Color.green : Color.gray)
+                    .fill(live.connectedTrackpadCount == 0 ? Color.orange : (settings.isEnabled ? Color.green : Color.gray))
                     .frame(width: 7, height: 7)
-                Text(settings.isEnabled ? "Ready" : "Paused")
+                Text(live.connectedTrackpadCount == 0 ? "No Trackpad" : (settings.isEnabled ? "Ready" : "Paused"))
                     .font(.system(size: 10.5, weight: .semibold))
             }
             .padding(.horizontal, 9)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4.5)
             .glassCard(cornerRadius: 999)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Motion Pad status")
+            .accessibilityValue(live.connectedTrackpadCount == 0 ? "No trackpad detected" : (settings.isEnabled ? "Ready" : "Paused"))
 
-            Toggle("", isOn: $settings.isEnabled)
-                .labelsHidden()
-                .toggleStyle(AccentSwitchStyle())
-                .fixedSize()
-                .help(settings.isEnabled ? "Pause Motion Pad" : "Enable Motion Pad")
+            Toggle(isOn: $settings.isEnabled) {
+                Text("Enable Motion Pad")
+            }
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .tint(MotionPadTheme.accent)
+            .help(settings.isEnabled ? "Pause Motion Pad (⌘P)" : "Resume Motion Pad (⌘P)")
         }
-    }
-
-    private var trackpadCard: some View {
-        let leftIsVolume = settings.swapSides
-
-        return HStack(spacing: 12) {
-            VerticalGlassSlider(
-                value: leftIsVolume ? live.volumeLevel : live.brightnessLevel,
-                icon: leftIsVolume ? "speaker.wave.2.fill" : "sun.max.fill",
-                topColor: leftIsVolume ? MotionPadTheme.volumeTop : MotionPadTheme.brightnessTop,
-                bottomColor: leftIsVolume ? MotionPadTheme.volumeBottom : MotionPadTheme.brightnessBottom,
-                enabled: settings.leftEnabled,
-                active: live.activeEdge == .left
-            ) { newVal in
-                if leftIsVolume {
-                    SystemController.shared.setVolume(newVal)
-                    live.volumeLevel = newVal
-                } else {
-                    let delta = newVal - live.brightnessLevel
-                    live.brightnessLevel = SystemController.shared.adjustBrightness(by: delta, postMediaKey: false)
-                }
-            }
-
-            VStack(spacing: 10) {
-                if settings.swapTopBottom {
-                    mediaStripPill(enabled: settings.topEnabled)
-                    Spacer()
-                    Text(settings.isEnabled ? live.activeStatusText : "Motion Pad is paused")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                    keyLightPill(enabled: settings.bottomEnabled)
-                } else {
-                    keyLightPill(enabled: settings.topEnabled)
-                    Spacer()
-                    Text(settings.isEnabled ? live.activeStatusText : "Motion Pad is paused")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                    mediaStripPill(enabled: settings.bottomEnabled)
-                }
-            }
-
-            VerticalGlassSlider(
-                value: leftIsVolume ? live.brightnessLevel : live.volumeLevel,
-                icon: leftIsVolume ? "sun.max.fill" : "speaker.wave.2.fill",
-                topColor: leftIsVolume ? MotionPadTheme.brightnessTop : MotionPadTheme.volumeTop,
-                bottomColor: leftIsVolume ? MotionPadTheme.brightnessBottom : MotionPadTheme.volumeBottom,
-                enabled: settings.rightEnabled,
-                active: live.activeEdge == .right
-            ) { newVal in
-                if leftIsVolume {
-                    let delta = newVal - live.brightnessLevel
-                    live.brightnessLevel = SystemController.shared.adjustBrightness(by: delta, postMediaKey: false)
-                } else {
-                    SystemController.shared.setVolume(newVal)
-                    live.volumeLevel = newVal
-                }
-            }
-        }
-        .padding(12)
-        .frame(height: 174)
-        .glassCard(cornerRadius: 20)
-    }
-
-    private func keyLightPill(enabled: Bool) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "light.max")
-                .font(.system(size: 11, weight: .semibold))
-            Text("Key light")
-                .font(.system(size: 11, weight: .medium))
-            Spacer()
-            Text("\(Int(round(live.keyLightLevel * 100)))%")
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(MotionPadTheme.keyLight)
-        }
-        .foregroundStyle(enabled ? .primary : .secondary)
-        .padding(.horizontal, 10)
-        .frame(height: 28)
-        .glassCard(cornerRadius: 999)
-        .opacity(enabled ? 1 : 0.45)
-    }
-
-    private func mediaStripPill(enabled: Bool) -> some View {
-        HStack(spacing: 18) {
-            Button { SystemController.shared.skipTrack(forward: false) } label: {
-                Image(systemName: "backward.fill").font(.system(size: 10))
-            }
-            Button { SystemController.shared.playPause() } label: {
-                Image(systemName: "play.fill").font(.system(size: 11))
-            }
-            Button { SystemController.shared.skipTrack(forward: true) } label: {
-                Image(systemName: "forward.fill").font(.system(size: 10))
-            }
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(enabled ? .primary : .secondary)
-        .frame(maxWidth: .infinity)
-        .frame(height: 30)
-        .glassCard(cornerRadius: 999)
-        .opacity(enabled ? 1 : 0.45)
     }
 
     private var presetTileGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             ForEach(EdgePreset.allCases) { preset in
-                let isSelected = settings.selectedPreset == preset
+                let isSelected = !settings.isCustomPreset && settings.selectedPreset == preset
                 Button {
                     withAnimation(.easeInOut(duration: 0.16)) {
                         settings.applyPreset(preset)
@@ -369,7 +438,7 @@ struct MenuBarPanelView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Text(preset.subtitle)
-                                .font(.system(size: 9))
+                                .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -380,106 +449,47 @@ struct MenuBarPanelView: View {
                     .glassCard(cornerRadius: 14)
                     .overlay(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(isSelected ? preset.accentColor.opacity(0.85) : Color.clear, lineWidth: 1.3)
+                            .strokeBorder(isSelected ? preset.accentColor.opacity(0.85) : Color.clear, lineWidth: 1.4)
                     )
                 }
                 .buttonStyle(.plain)
+                .help(preset.detail)
+                .accessibilityLabel("\(preset.title) preset")
+                .accessibilityValue(isSelected ? "Selected" : preset.subtitle)
             }
         }
-    }
-
-    private var quickTileGrid: some View {
-        let mediaIsTop = settings.swapTopBottom
-        let mediaEnabled = mediaIsTop ? settings.topEnabled : settings.bottomEnabled
-        let keyLightEnabled = mediaIsTop ? settings.bottomEnabled : settings.topEnabled
-
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-            quickTile(
-                icon: "waveform",
-                title: "Haptics",
-                subtitle: settings.hapticStrength.label,
-                isOn: settings.hapticStrength != .off
-            ) {
-                settings.cycleHaptics()
-                SystemController.shared.performHaptic(settings.hapticStrength)
-            }
-
-            quickTile(
-                icon: "viewfinder",
-                title: "Corners",
-                subtitle: settings.cornersEnabled ? settings.action(for: .topRight).label : "Off",
-                isOn: settings.cornersEnabled
-            ) {
-                withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .corners }
-            }
-
-            quickTile(
-                icon: "forward.fill",
-                title: "Media",
-                subtitle: mediaEnabled ? (mediaIsTop ? "Top edge" : "Bottom edge") : "Off",
-                isOn: mediaEnabled
-            ) {
-                if mediaIsTop {
-                    settings.topEnabled.toggle()
-                } else {
-                    settings.bottomEnabled.toggle()
-                }
-            }
-
-            quickTile(
-                icon: "keyboard.badge.ellipsis",
-                title: "Key light",
-                subtitle: keyLightEnabled ? (mediaIsTop ? "Bottom edge" : "Top edge") : "Off",
-                isOn: keyLightEnabled
-            ) {
-                if mediaIsTop {
-                    settings.bottomEnabled.toggle()
-                } else {
-                    settings.topEnabled.toggle()
-                }
-            }
-        }
-    }
-
-    private func quickTile(
-        icon: String,
-        title: String,
-        subtitle: String,
-        isOn: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(isOn ? MotionPadTheme.accent : Color.gray.opacity(0.35))
-                    .frame(width: 28, height: 28)
-                    .overlay(
-                        Image(systemName: icon)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                    )
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(1)
-                    Text(subtitle)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 9)
-            .glassCard(cornerRadius: 15)
-        }
-        .buttonStyle(.plain)
     }
 
     private var footer: some View {
         HStack(spacing: 8) {
-            footerCircleButton(icon: "slider.horizontal.3", label: "Settings") {
-                withAnimation(.easeInOut(duration: 0.18)) { live.panelRoute = .settings }
+            Button {
+                onOpenSettingsWindow(nil, nil)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Settings…")
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .glassCard(cornerRadius: 999)
+            }
+            .buttonStyle(.plain)
+            .help("Open Settings (⌘,)")
+
+            if !isWindow {
+                Button {
+                    onOpenControlWindow()
+                } label: {
+                    Image(systemName: "macwindow")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 30, height: 30)
+                        .glassCard(cornerRadius: 999)
+                }
+                .buttonStyle(.plain)
+                .help("Open Control Window")
+                .accessibilityLabel("Open Control Window")
             }
 
             Spacer()
@@ -491,25 +501,14 @@ struct MenuBarPanelView: View {
                     Image(systemName: "power")
                         .font(.system(size: 11, weight: .semibold))
                     Text("Quit")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 30)
                 .glassCard(cornerRadius: 999)
             }
             .buttonStyle(.plain)
-            .help("Quit Motion Pad")
+            .help("Quit Motion Pad (⌘Q)")
         }
-    }
-
-    private func footerCircleButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 32, height: 32)
-                .glassCard(cornerRadius: 999)
-        }
-        .buttonStyle(.plain)
-        .help(label)
     }
 }

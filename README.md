@@ -13,9 +13,9 @@ Tiny, zero-dependency, native apps for **macOS** and **Windows**.
 
 [![Website](https://img.shields.io/badge/Website-motionpad--pro.vercel.app-1996FF?style=for-the-badge&logo=vercel&logoColor=white)](https://motionpad-pro.vercel.app)
 &nbsp;&nbsp;
-[![Download for macOS](https://img.shields.io/badge/Download_for_macOS-.dmg_(v2.0.2)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/motionpad/releases/latest)
+[![Download for macOS](https://img.shields.io/badge/Download_for_macOS-.dmg_(v2.1.0)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chahat-ji/motionpad/releases/latest)
 &nbsp;&nbsp;
-[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-.exe_(v2.0.2)-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/chahat-ji/motionpad/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-.exe_(v2.1.0)-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/chahat-ji/motionpad/releases/latest)
 
 [![macOS 13+](https://img.shields.io/badge/macOS-13.0%2B-333333?style=flat-square)](mac/README.md)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%2F11_(Precision_Touchpad)-0078D4?style=flat-square)](windows/README.md)

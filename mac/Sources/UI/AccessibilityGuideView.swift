@@ -8,8 +8,10 @@ private final class AccessibilityGuideModel: ObservableObject {
 
     static let stepCount = 4
 
-    init() {
-        startAutoPlay()
+    init(autoPlay: Bool = true) {
+        if autoPlay {
+            startAutoPlay()
+        }
     }
 
     func startAutoPlay() {
@@ -48,10 +50,14 @@ private final class AccessibilityGuideModel: ObservableObject {
 /// Native macOS 27-style animated slideshow guiding users to remove (`−`) and re-add (`+`)
 /// Motion Pad in Privacy & Security -> Device Control and Data Access (Accessibility).
 struct AccessibilityGuideView: View {
-    @StateObject private var model = AccessibilityGuideModel()
+    @StateObject private var model = AccessibilityGuideModel(autoPlay: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var isInitialSetup: Bool = false
     var onOpenSettings: () -> Void
     var onOpenApp: () -> Void
+
+    private var paneTitle: String { AppSettings.accessibilityPaneTitle }
 
     private let stepTitles = [
         "1. Remove the old Motion Pad entry",
@@ -60,12 +66,14 @@ struct AccessibilityGuideView: View {
         "4. Make sure the toggle is ON"
     ]
 
-    private let stepDescriptions = [
-        "In Device Control and Data Access, select Motion Pad and click the − button.",
-        "Click the + button at the bottom of the list to add the updated app.",
-        "Open Applications, choose Motion Pad, and click the blue Open button.",
-        "Motion Pad detects permission automatically — no restart needed."
-    ]
+    private var stepDescriptions: [String] {
+        [
+            "In \(paneTitle), select Motion Pad and click the − button.",
+            "Click the + button at the bottom of the list to add the updated app.",
+            "Open Applications, choose Motion Pad, and click the blue Open button.",
+            "Motion Pad detects permission automatically — no restart needed."
+        ]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -86,22 +94,22 @@ struct AccessibilityGuideView: View {
 
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .center) {
-                        Text(isInitialSetup ? "Enable Device Control Access" : "Re-enable Device Control Access")
+                        Text(isInitialSetup ? "Enable \(paneTitle)" : "Re-enable \(paneTitle)")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                         Spacer()
                         Text(isInitialSetup ? "Final Step" : "After Update")
                             .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.82))
+                            .foregroundStyle(.primary.opacity(0.85))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 3.5)
-                            .background(Capsule().fill(Color.white.opacity(0.11)))
+                            .background(Capsule().fill(scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.08)))
                     }
                     Text(isInitialSetup
-                         ? "Grant access in Device Control and Data Access (Accessibility) for pointer freeze, custom shortcuts, and native macOS OSD."
-                         : "macOS resets permission after each update. Re-enable it in Device Control and Data Access (Accessibility) for pointer freeze, custom shortcuts, and native macOS OSD.")
+                         ? "Grant access in Privacy & Security → \(paneTitle) for pointer freeze, custom shortcuts, and native macOS HUD."
+                         : "macOS may reset permission after an update. Re-enable it in Privacy & Security → \(paneTitle) for pointer freeze, custom shortcuts, and native macOS HUD.")
                         .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.70))
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -124,18 +132,21 @@ struct AccessibilityGuideView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.9)
             )
-            .shadow(color: .black.opacity(0.38), radius: 14, y: 6)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.38 : 0.16), radius: 14, y: 6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Visual walkthrough: \(stepTitles[model.stepIndex])")
+            .accessibilityValue(stepDescriptions[model.stepIndex])
 
             // Step caption + controls (fixed height so 1- vs 2-line captions never shift layout)
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(stepTitles[model.stepIndex])
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(stepDescriptions[model.stepIndex])
                         .font(.system(size: 11.5))
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
                 .frame(height: 42, alignment: .leading)
@@ -145,66 +156,82 @@ struct AccessibilityGuideView: View {
                         Image(systemName: "arrow.counterclockwise")
                             .font(.system(size: 11, weight: .semibold))
                             .frame(width: 26, height: 26)
-                            .background(Circle().fill(Color.white.opacity(0.10)))
+                            .background(Circle().fill(scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
                     .help("Replay slideshow")
+                    .accessibilityLabel("Replay slideshow")
 
                     Button(action: { model.prev() }) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 11, weight: .semibold))
                             .frame(width: 26, height: 26)
-                            .background(Circle().fill(Color.white.opacity(0.10)))
+                            .background(Circle().fill(scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+                    .accessibilityLabel("Previous step")
 
                     Button(action: { model.next() }) {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .semibold))
                             .frame(width: 26, height: 26)
-                            .background(Circle().fill(Color.white.opacity(0.10)))
+                            .background(Circle().fill(scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                    .accessibilityLabel("Next step")
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             }
 
             // Progress dots
             HStack(spacing: 7) {
                 Spacer()
                 ForEach(0..<AccessibilityGuideModel.stepCount, id: \.self) { i in
-                    Capsule()
-                        .fill(i == model.stepIndex ? MotionPadTheme.accent : Color.white.opacity(0.25))
-                        .frame(width: i == model.stepIndex ? 22 : 7, height: 7)
-                        .onTapGesture { model.select(i) }
+                    Button {
+                        model.select(i)
+                    } label: {
+                        Capsule()
+                            .fill(i == model.stepIndex ? MotionPadTheme.accent : (scheme == .dark ? Color.white.opacity(0.25) : Color.black.opacity(0.18)))
+                            .frame(width: i == model.stepIndex ? 22 : 7, height: 7)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Step \(i + 1) of \(AccessibilityGuideModel.stepCount)")
+                    .accessibilityAddTraits(i == model.stepIndex ? .isSelected : [])
                 }
                 Spacer()
             }
 
-            Divider().overlay(Color.white.opacity(0.10))
+            Divider().opacity(0.25)
 
             // Footer buttons
             HStack(spacing: 10) {
                 Button("Open App Anyway", action: onOpenApp)
                     .buttonStyle(.plain)
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(.secondary)
                 Spacer()
                 if !isInitialSetup {
                     Button("Done", action: onOpenApp)
                         .controlSize(.large)
                 }
-                Button("Open Accessibility Settings", action: onOpenSettings)
+                Button("Open \(paneTitle) Settings", action: onOpenSettings)
                     .buttonStyle(.borderedProminent)
                     .tint(Color(red: 0.04, green: 0.52, blue: 1.0))
                     .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
             }
         }
         .padding(.horizontal, 28)
         .padding(.top, 30)
         .padding(.bottom, 26)
-        .frame(width: 660, height: 556, alignment: .top)
-        .background(Color(red: 0.09, green: 0.10, blue: 0.13))
+        .frame(width: 660, height: 560, alignment: .top)
+        .background(scheme == .dark ? Color(red: 0.09, green: 0.10, blue: 0.13) : MotionPadTheme.lightCanvas)
+        .onChange(of: reduceMotion) { reduced in
+            if reduced { model.stopAutoPlay() }
+        }
         .onDisappear {
             model.stopAutoPlay()
         }
@@ -273,7 +300,7 @@ struct AccessibilityGuideView: View {
                     .padding(.vertical, 4)
                     .background(Capsule().fill(Color.white.opacity(0.09)))
 
-                    Text("Device Control and Data Access")
+                    Text(paneTitle)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                     Spacer()
@@ -433,12 +460,16 @@ struct AccessibilityGuideView: View {
                         .padding(.vertical, 4)
                         .background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.04, green: 0.52, blue: 1.0)))
                         .overlay(
-                            TimelineView(.animation) { timeline in
-                                let wave = 0.5 - 0.5 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi)
-                                RoundedRectangle(cornerRadius: 6)
-                                    .strokeBorder(Color.white.opacity(0.2 + wave * 0.7), lineWidth: 1.5)
+                            Group {
+                                if !reduceMotion {
+                                    TimelineView(.animation) { timeline in
+                                        let wave = 0.5 - 0.5 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi)
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .strokeBorder(Color.white.opacity(0.2 + wave * 0.7), lineWidth: 1.5)
+                                    }
+                                    .allowsHitTesting(false)
+                                }
                             }
-                            .allowsHitTesting(false)
                         )
                 }
             }
@@ -493,7 +524,7 @@ struct AccessibilityGuideView: View {
                     Circle().fill(.white).frame(width: 12, height: 12).padding(2)
                 }
                 .overlay {
-                    if pulseToggle {
+                    if pulseToggle && !reduceMotion {
                         TimelineView(.animation) { timeline in
                             let wave = 0.5 - 0.5 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi)
                             Capsule()
@@ -516,7 +547,7 @@ struct AccessibilityGuideView: View {
             .frame(width: 20, height: 20)
             .background(RoundedRectangle(cornerRadius: 4).fill(highlight?.opacity(0.28) ?? .clear))
             .overlay {
-                if let highlight {
+                if let highlight, !reduceMotion {
                     TimelineView(.animation) { timeline in
                         let wave = 0.5 - 0.5 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi)
                         RoundedRectangle(cornerRadius: 4)
