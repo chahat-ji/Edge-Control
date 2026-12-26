@@ -39,6 +39,7 @@ public final class UpdateChecker: ObservableObject {
     private static let defaultBundleID = "com.local.motionpad"
 
     @Published public var status: Status = .idle
+    @Published public var dismissedVersion: String?
 
     public var currentVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"

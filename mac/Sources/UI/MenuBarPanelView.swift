@@ -62,6 +62,7 @@ struct MenuBarPanelView: View {
     private var mainContent: some View {
         VStack(spacing: 11) {
             header
+            updateNotificationBanner
             if !live.accessibilityGranted && !settings.didSeePermissionIntro {
                 permissionIntroCard
             }
@@ -89,6 +90,93 @@ struct MenuBarPanelView: View {
             .allowsHitTesting(settings.isEnabled)
             .animation(.easeInOut(duration: 0.18), value: settings.isEnabled)
             footer
+        }
+    }
+
+    @ViewBuilder
+    private var updateNotificationBanner: some View {
+        switch updater.status {
+        case .available(let version, let zipURL, let dmgURL, let sha256, let pageURL):
+            if updater.dismissedVersion != version {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(MotionPadTheme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Update Available (\(version))")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("Tap Update to install & relaunch.")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Button("Later") {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            updater.dismissedVersion = version
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    Button("Update") {
+                        Task {
+                            await updater.downloadAndInstall(
+                                version: version,
+                                zipURL: zipURL,
+                                dmgURL: dmgURL,
+                                expectedSHA256: sha256,
+                                fallbackPageURL: pageURL
+                            )
+                        }
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+                    .tint(MotionPadTheme.accent)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .glassCard(cornerRadius: 12)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        case .downloading(let version, let progress):
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Downloading \(version)… \(Int(progress * 100))%")
+                        .font(.system(size: 11, weight: .medium))
+                    Spacer()
+                }
+                ProgressView(value: progress, total: 1.0)
+                    .tint(MotionPadTheme.accent)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .glassCard(cornerRadius: 12)
+        case .installing(let version):
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Installing \(version) & relaunching…")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(MotionPadTheme.accent)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .glassCard(cornerRadius: 12)
+        case .downloaded:
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.green)
+                Text("Update downloaded — opened in Finder.")
+                    .font(.system(size: 10.5, weight: .medium))
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .glassCard(cornerRadius: 12)
+        default:
+            EmptyView()
         }
     }
 
